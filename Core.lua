@@ -1,126 +1,37 @@
--- Core.lua - Main addon logic
+-- Core.lua - Addon entry point.
+--
+-- Owns: account-wide saved-variable defaults, event handling, the trigger
+-- pipeline (event -> content -> chat), and slash commands. Content data lives in
+-- Modules/*, persistence and content selection in Database.lua, one-time
+-- SavedVariables migrations in Migrations.lua, and all UI in Config.lua.
 
 local ADDON_NAME = ...
 Dadabase = Dadabase or {}
-Dadabase.VERSION = "0.6.1-beta.2"
 
--- Constants
-local DEFAULT_COOLDOWN = 10
--- Chat limits live in Database.lua so the content editor's per-line cap can be
+local Manager = Dadabase.DatabaseManager  -- Database.lua loads first (see the TOC)
+
+-- The TOC's ## Version is the single source of truth: it is what the packaging
+-- pipeline names release files after, and what CurseForge/WowUp compare against
+-- the hosted release when they decide an update is available. Reading it at load
+-- keeps the runtime string from drifting away from the published one.
+-- C_AddOns is the 11.x+ namespace; the bare global covers older clients.
+local GetAddOnMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+Dadabase.VERSION = (GetAddOnMetadata and GetAddOnMetadata(ADDON_NAME, "## Version")) or "unknown"
+
+-- The chat limit lives in Database.lua so the content editor's per-line cap can be
 -- derived from the longest generated prefix instead of being hardcoded twice.
 local MAX_CHAT_MESSAGE_LENGTH = Dadabase.MAX_CHAT_MESSAGE_LENGTH
 
--- ============================================================================
--- Load Confirmation
--- ============================================================================
+local DEFAULT_COOLDOWN = 10   -- seconds between automatic triggers
+local MANUAL_COOLDOWN = 3     -- seconds between manual /dadabase say|guild
+-- Long enough to reliably leave the protected frame that fired the event; 0.1s was
+-- not enough for party and raid wipes (ADDON_ACTION_FORBIDDEN).
+local SEND_TIMER_DELAY = 0.5
 
--- Per-module descriptor pools. The generic list reads badly for non-joke content
--- ("30 knee-slappers" for guild quotes), so each module gets its own vocabulary.
-local contentTypeNames = {
-    dadjokes = {
-        "bad puns",
-        "groaners",
-        "dad jokes",
-        "knee-slappers",
-        "eye-rollers",
-        "thigh-slappers",
-        "zingers",
-        "one-liners",
-        "corny jokes",
-        "silly jokes",
-        "cheesy jokes",
-        "rib-ticklers",
-        "side-splitters",
-        "stinkers",
-        "doozies",
-        "howlers",
-        "chucklers",
-        "gut-busters",
-        "cringers",
-        "face-palmers",
-        "absolute bangers",
-        "certified classics",
-        "humdingers",
-        "wisecracks",
-        "quips",
-        "gags",
-        "japes",
-        "real winners",
-        "premium jokes",
-        "crowd-pleasers"
-    },
-    warcraftjokes = {
-        "Azeroth groaners",
-        "Warcraft groaners",
-        "puns of Azeroth",
-        "goblin-engineered puns",
-        "lore-accurate groaners",
-        "raid-night groaners",
-        "LFD groaners",
-        "punny one-liners",
-        "Shazam-tier groaners",
-        "Lag-terning jokes",
-        "class-flavoured puns",
-        "punny gems",
-        "knee-slappers of Azeroth",
-        "groaners for the raid",
-        "puns for the party",
-        "punny classics",
-        "one-liners from Azeroth",
-        "puns that hit like a Charge",
-        "groaners worthy of a Warbringer",
-        "puns for the guild hall"
-    },
-    demotivational = {
-        "demotivational sayings",
-        "words of despair",
-        "pessimistic proverbs",
-        "gloomy gems",
-        "downer sayings",
-        "gallows humor",
-        "cynical one-liners",
-        "salty truths",
-        "words of woe",
-        "defeatist proverbs",
-        "wipe-night wisdom",
-        "repair-bill wisdom",
-        "gloomy one-liners",
-        "cynical classics",
-        "pessimistic pearls",
-        "downer classics",
-        "words of doubt",
-        "salty sayings"
-    },
-    guildquotes = {
-        "pearls of wisdom",
-        "words of wisdom",
-        "pearls",
-        "gems",
-        "quotable moments",
-        "classic lines",
-        "legendary sayings",
-        "timeless quotes",
-        "memorable lines",
-        "hall of fame quotes",
-        "immortal words",
-        "beloved sayings",
-        "profound words",
-        "words to live by",
-        "famous last words",
-        "quote vault entries",
-        "quote hall classics",
-        "memorable quotes",
-        "the archives",
-        "memorable sayings"
-    },
-    -- Fallback for any module without its own pool.
-    default = { "items", "entries", "lines", "sayings" }
-}
-
-local function GetRandomContentTypeName(moduleId)
-    local names = contentTypeNames[moduleId] or contentTypeNames.default
-    return names[math.random(#names)]
-end
+-- ENCOUNTER_END also fires for outdoor and world encounters, so only wipes in
+-- these instance types trigger content. Deliberate scope, documented in the README;
+-- widening it is a product decision, not a bug (CODE_REVIEW-2026-07.md, O-10).
+local TRIGGER_INSTANCE_TYPES = { party = true, raid = true, scenario = true }
 
 -- ============================================================================
 -- Frame / State
@@ -133,42 +44,38 @@ local pendingMessage = false
 local lastManualCommandTime = 0
 
 -- ============================================================================
--- Saved Variables (Global Settings)
+-- Saved Variables (account-wide settings)
 -- ============================================================================
 
+-- Defaults are applied at load rather than in ADDON_LOADED: SavedVariables are
+-- restored before the addon's files run, so every file can rely on these fields
+-- existing as soon as it loads. Per-module defaults are seeded separately by
+-- DatabaseManager:Initialize(), which has to wait for every module file to have
+-- registered itself.
 TarballsDadabaseDB = TarballsDadabaseDB or {}
 
--- Global cooldown setting (migrated from per-module in earlier versions)
-if TarballsDadabaseDB.cooldown == nil then
-    TarballsDadabaseDB.cooldown = DEFAULT_COOLDOWN
-end
+local SETTING_DEFAULTS = {
+    cooldown = DEFAULT_COOLDOWN,
+    debug = false,
+    globalEnabled = true,
+    soundEnabled = false,
+    soundEffect = Dadabase.DefaultSound,  -- resolved from SOUNDKIT in Database.lua
+    stats = {},                           -- moduleId -> times told
+}
 
--- Debug mode
-if TarballsDadabaseDB.debug == nil then
-    TarballsDadabaseDB.debug = false
+for key, default in pairs(SETTING_DEFAULTS) do
+    if TarballsDadabaseDB[key] == nil then
+        TarballsDadabaseDB[key] = default
+    end
 end
-
--- Global enabled flag
-if TarballsDadabaseDB.globalEnabled == nil then
-    TarballsDadabaseDB.globalEnabled = true
-end
-
--- Sound effect settings
-if TarballsDadabaseDB.soundEnabled == nil then
-    TarballsDadabaseDB.soundEnabled = false
-end
-
-if TarballsDadabaseDB.soundEffect == nil then
-    TarballsDadabaseDB.soundEffect = Dadabase.DefaultSound
-end
-
--- Usage statistics
-TarballsDadabaseDB.stats = TarballsDadabaseDB.stats or {}
 
 -- ============================================================================
 -- Utilities
 -- ============================================================================
 
+-- Note on cost: Lua evaluates a call's arguments before the call, so a DebugPrint
+-- argument is built even when debug is off. Plain concatenation is fine here (the
+-- only callers are login and wipe paths); never put a table-building call in one.
 local function DebugPrint(...)
     if TarballsDadabaseDB.debug then
         print(...)
@@ -197,10 +104,10 @@ end
 -- Prefix + content, validated against the single-message chat limit.
 -- Returns the message and whether it had to be truncated.
 local function BuildMessage(moduleId, content)
-    local message = Dadabase.DatabaseManager:GetContentPrefix(moduleId) .. content
+    local message = Manager:GetContentPrefix(moduleId) .. content
     if #message > MAX_CHAT_MESSAGE_LENGTH then
         -- UTF-8 safe, so we never split a multibyte glyph
-        return Dadabase.DatabaseManager:TruncateToBytes(message, MAX_CHAT_MESSAGE_LENGTH), true
+        return Manager:TruncateToBytes(message, MAX_CHAT_MESSAGE_LENGTH), true
     end
     return message, false
 end
@@ -229,8 +136,7 @@ local function SendContent(message, chatType)
     DebugPrint("Sending content to " .. (chatType or "local") .. " (" .. #message .. " bytes)")
 
     -- Delay message to avoid protected context (ADDON_ACTION_FORBIDDEN)
-    -- 0.5s is needed to reliably escape the protected frame; 0.1s was insufficient for party and raid wipes
-    C_Timer.After(0.5, function()
+    C_Timer.After(SEND_TIMER_DELAY, function()
         -- pcall so a failed send still clears the flag: an unprotected error here
         -- would leave pendingMessage set until PLAYER_LEAVING_WORLD and silently
         -- swallow every later trigger.
@@ -279,7 +185,7 @@ local function TriggerContent()
     end
 
     -- Get random content from database matching trigger and group
-    local content, moduleId = Dadabase.DatabaseManager:GetRandomContent(group)
+    local content, moduleId = Manager:GetRandomContent(group)
 
     if content then
         lastContentTime = now
@@ -301,89 +207,104 @@ end
 -- Event Handling
 -- ============================================================================
 
-frame:RegisterEvent("ENCOUNTER_START")
-frame:RegisterEvent("ENCOUNTER_END")
-frame:RegisterEvent("ADDON_LOADED")
-frame:RegisterEvent("PLAYER_LEAVING_WORLD")
+-- One handler per event, dispatched by name. Registration is derived from the
+-- table, so an event cannot be handled without being registered (or the other way
+-- round), and named handlers produce readable stack traces.
+-- Handlers keep the FrameXML (self, event, ...) signature; dropping `event` from a
+-- signature shifts every later argument by one, which reads as a silent no-op
+-- rather than an error.
+local handlers = {}
 
-frame:SetScript("OnEvent", function(_, event, ...)
-    if event == "ADDON_LOADED" then
-        local addonName = ...
-        if addonName == ADDON_NAME then
-            -- Seed random number generator for better randomness (if available)
-            if math.randomseed then
-                local success, err = pcall(math.randomseed, time())
-                if not success then
-                    DebugPrint("Could not seed random: " .. tostring(err))
-                end
-            end
+function handlers.ADDON_LOADED(_, event, addonName)
+    if addonName ~= ADDON_NAME then
+        return
+    end
 
-            -- Initialize database
-            Dadabase.DatabaseManager:Initialize()
+    -- No math.randomseed here on purpose. The client already seeds the Lua RNG, and
+    -- every addon in the session shares that one stream: reseeding from time() at
+    -- load time makes two players who load in the same second draw the same joke
+    -- sequence, which is the opposite of what it looks like it does.
 
-            -- Register with interface options. Module tabs need no explicit build:
-            -- Config.moduleTabs is populated by each module file at load time, and
-            -- CreateConfigPanel turns them into widgets on first Show(), which always
-            -- happens after Initialize() has seeded the per-module defaults.
-            if Dadabase.Config then
-                Dadabase.Config:RegisterInterfaceOptions()
-            end
+    -- Initialize database
+    Manager:Initialize()
 
-            -- Print load message. Empty databases are omitted so a fresh install
-            -- (Guild Quotes unpopulated) does not advertise "0 pearls of wisdom".
-            local summary = Dadabase.DatabaseManager:GetContentSummary()
-            if #summary == 0 then
-                print("Tarball's Dadabase v" .. Dadabase.VERSION .. " loaded: no content yet. Type /dadabase to configure.")
-            else
-                local parts = {}
-                for _, entry in ipairs(summary) do
-                    table.insert(parts, entry.count .. " " .. GetRandomContentTypeName(entry.moduleId))
-                end
-                print("Tarball's Dadabase v" .. Dadabase.VERSION .. " loaded: " .. table.concat(parts, ", ") .. ". Type /dadabase to configure.")
-            end
+    -- Register with interface options. Module tabs need no explicit build:
+    -- Config.moduleTabs is populated by each module file at load time, and
+    -- CreateConfigPanel turns them into widgets on first Show(), which always
+    -- happens after Initialize() has seeded the per-module defaults.
+    if Dadabase.Config then
+        Dadabase.Config:RegisterInterfaceOptions()
+    end
 
-            DebugPrint("Dadabase ADDON_LOADED")
-            for _, entry in ipairs(summary) do
-                DebugPrint("  " .. entry.name .. ": " .. entry.count)
-            end
-            DebugPrint("  Total content: " .. Dadabase.DatabaseManager:GetTotalContentCount())
-            DebugPrint("  Cooldown: " .. TarballsDadabaseDB.cooldown)
+    -- Print load message. Empty databases are omitted so a fresh install
+    -- (Guild Quotes unpopulated) does not advertise "0 pearls of wisdom".
+    local summary = Manager:GetContentSummary()
+    if #summary == 0 then
+        print("Tarball's Dadabase v" .. Dadabase.VERSION .. " loaded: no content yet. Type /dadabase to configure.")
+    else
+        local parts = {}
+        for _, entry in ipairs(summary) do
+            parts[#parts + 1] = entry.count .. " " .. Manager:GetRandomDescriptor(entry.moduleId)
         end
+        print("Tarball's Dadabase v" .. Dadabase.VERSION .. " loaded: " .. table.concat(parts, ", ") .. ". Type /dadabase to configure.")
+    end
 
-    elseif event == "ENCOUNTER_START" then
-        local encounterID, encounterName = ...
-        encounterActive = true
-        DebugPrint("=== ENCOUNTER_START ===")
-        DebugPrint("  ID: " .. tostring(encounterID))
-        DebugPrint("  Name: " .. tostring(encounterName))
-
-    elseif event == "ENCOUNTER_END" then
-        local encounterID, encounterName, difficultyID, groupSize, success = ...
-
-        DebugPrint("=== ENCOUNTER_END ===")
-        DebugPrint("  Success: " .. tostring(success) .. " (0=wipe, 1=kill)")
-
-        local _, instanceType = IsInInstance()
-        if instanceType ~= "party" and instanceType ~= "raid" and instanceType ~= "scenario" then
-            DebugPrint("  SKIPPED: Not in party, raid, or scenario instance")
-            encounterActive = false
-            return
+    if TarballsDadabaseDB.debug then
+        DebugPrint("Dadabase ADDON_LOADED")
+        for _, entry in ipairs(summary) do
+            DebugPrint("  " .. entry.name .. ": " .. entry.count)
         end
+        DebugPrint("  Total content: " .. Manager:GetTotalContentCount())
+        DebugPrint("  Cooldown: " .. TarballsDadabaseDB.cooldown)
+    end
+end
 
-        if encounterActive and success == 0 then
-            DebugPrint("  WIPE DETECTED: Triggering content")
-            TriggerContent()
-        end
+function handlers.ENCOUNTER_START(_, event, encounterID, encounterName)
+    encounterActive = true
+    DebugPrint("=== ENCOUNTER_START ===")
+    DebugPrint("  ID: " .. tostring(encounterID))
+    DebugPrint("  Name: " .. tostring(encounterName))
+end
 
+function handlers.ENCOUNTER_END(_, event, encounterID, encounterName, difficultyID, groupSize, success)
+    DebugPrint("=== ENCOUNTER_END ===")
+    DebugPrint("  Success: " .. tostring(success) .. " (0/false=wipe, 1/true=kill)")
+
+    local _, instanceType = IsInInstance()
+    if not TRIGGER_INSTANCE_TYPES[instanceType] then
+        DebugPrint("  SKIPPED: Not in party, raid, or scenario instance (" .. tostring(instanceType) .. ")")
         encounterActive = false
+        return
+    end
 
-    elseif event == "PLAYER_LEAVING_WORLD" then
-        -- Reset encounter state on zone transitions (handles disconnect/leave mid-fight).
-        -- Also clear pendingMessage for symmetry: a pending send timer that has not yet
-        -- fired would otherwise leave the flag set across the zone boundary until it does.
-        encounterActive = false
-        pendingMessage = false
+    -- Accept both encodings of "we lost": the client has historically passed 0/1,
+    -- but a false here must not silently mean "never trigger again".
+    local wiped = (success == 0 or success == false)
 
+    if encounterActive and wiped then
+        DebugPrint("  WIPE DETECTED: Triggering content")
+        TriggerContent()
+    end
+
+    encounterActive = false
+end
+
+function handlers.PLAYER_LEAVING_WORLD()
+    -- Reset encounter state on zone transitions (handles disconnect/leave mid-fight).
+    -- Also clear pendingMessage for symmetry: a pending send timer that has not yet
+    -- fired would otherwise leave the flag set across the zone boundary until it does.
+    encounterActive = false
+    pendingMessage = false
+end
+
+for event in pairs(handlers) do
+    frame:RegisterEvent(event)
+end
+
+frame:SetScript("OnEvent", function(self, event, ...)
+    local handler = handlers[event]
+    if handler then
+        handler(self, event, ...)
     end
 end)
 
@@ -393,9 +314,9 @@ end)
 
 -- Manual commands (/dadabase say|guild) intentionally use a send path independent
 -- of the automatic wipe trigger: they send synchronously (to avoid taint from a
--- timer) and gate only on their own 3s lastManualCommandTime, deliberately NOT
--- sharing the automatic path's lastContentTime cooldown or pendingMessage flag.
--- A user explicitly invoking a command should not be blocked by automatic state.
+-- timer) and gate only on their own MANUAL_COOLDOWN, deliberately NOT sharing the
+-- automatic path's lastContentTime cooldown or pendingMessage flag. A user
+-- explicitly invoking a command should not be blocked by automatic state.
 local function SendManualContent(chatChannel)
     -- Check if globally enabled
     if not TarballsDadabaseDB.globalEnabled then
@@ -403,14 +324,14 @@ local function SendManualContent(chatChannel)
         return
     end
 
-    -- Rate limiting for manual commands (3 second cooldown)
+    -- Rate limiting for manual commands
     local now = GetTime()
-    if now - lastManualCommandTime < 3 then
-        print("Please wait " .. math.ceil(3 - (now - lastManualCommandTime)) .. " second(s) before using this command again.")
+    if now - lastManualCommandTime < MANUAL_COOLDOWN then
+        print("Please wait " .. math.ceil(MANUAL_COOLDOWN - (now - lastManualCommandTime)) .. " second(s) before using this command again.")
         return
     end
 
-    local content, moduleId = Dadabase.DatabaseManager:GetRandomContent(nil, true)
+    local content, moduleId = Manager:GetRandomContent(nil, true)
     if not content or not moduleId then
         print("No content available. Enable at least one module in /dadabase config.")
         return
@@ -422,7 +343,7 @@ local function SendManualContent(chatChannel)
     end
 
     -- Commit the cooldown only once we are about to send, so a "no content"
-    -- early return does not consume the 3s window.
+    -- early return does not consume the window.
     lastManualCommandTime = now
 
     -- Send directly without timers to avoid taint
@@ -441,96 +362,150 @@ end
 
 SLASH_TARBALLSDADABASE1 = "/dadabase"
 
+-- Command registry: the help text is generated from these entries, so it cannot
+-- drift from the commands that actually exist (it used to be a second, hand-listed
+-- block of prints). `name` is the sub-command matched; `usage` is what help shows;
+-- `run(args)` receives the rest of the line. Forward-declared so the `help` entry
+-- below can name the printer that is defined after the table.
+local PrintHelp
+
+local commands = {
+    {
+        name = "help",
+        help = "Show this list",
+        run = function() PrintHelp() end,
+    },
+    {
+        name = "version",
+        help = "Display the version in use",
+        run = function()
+            print("Tarball's Dadabase version " .. Dadabase.VERSION)
+        end,
+    },
+    {
+        name = "on",
+        help = "Enable all modules",
+        run = function()
+            Manager:SetAllModulesEnabled(true)
+            print("Tarball's Dadabase enabled (all modules).")
+            if Dadabase.Config then Dadabase.Config:Refresh() end
+        end,
+    },
+    {
+        name = "off",
+        help = "Disable all modules",
+        run = function()
+            Manager:SetAllModulesEnabled(false)
+            print("Tarball's Dadabase disabled (all modules).")
+            if Dadabase.Config then Dadabase.Config:Refresh() end
+        end,
+    },
+    {
+        name = "debug",
+        help = "Toggle debug output",
+        run = function()
+            TarballsDadabaseDB.debug = not TarballsDadabaseDB.debug
+            print("Tarball's Dadabase debug mode " .. (TarballsDadabaseDB.debug and "enabled" or "disabled") .. ".")
+        end,
+    },
+    {
+        name = "cooldown",
+        usage = "cooldown <seconds>",
+        help = "Set the global cooldown between automatic messages (0-600)",
+        run = function(args)
+            local digits = args:match("^%s*(%d+)%s*$")
+            if not digits then
+                print("Usage: /dadabase cooldown <seconds> (0-600)")
+                return
+            end
+            TarballsDadabaseDB.cooldown = math.min(tonumber(digits), 600)
+            print("Tarball's Dadabase cooldown set to " .. TarballsDadabaseDB.cooldown .. " seconds.")
+            if Dadabase.Config then Dadabase.Config:Refresh() end
+        end,
+    },
+    {
+        name = "say",
+        help = "Send content to party/raid/instance/say",
+        run = function()
+            local _, chatType = GetCurrentGroup()
+            SendManualContent(chatType or "SAY")
+        end,
+    },
+    {
+        name = "guild",
+        help = "Send content to guild chat",
+        run = function()
+            if not IsInGuild() then
+                print("You are not in a guild!")
+                return
+            end
+            SendManualContent("GUILD")
+        end,
+    },
+    {
+        name = "status",
+        help = "Show current settings and per-module counts",
+        run = function()
+            local _, instanceType = IsInInstance()
+            local statusLines = {
+                "Tarball's Dadabase Status:",
+                "  Global Enabled: " .. (TarballsDadabaseDB.globalEnabled and "ON" or "OFF"),
+                "  Version: " .. Dadabase.VERSION,
+                "  Debug: " .. tostring(TarballsDadabaseDB.debug),
+                "  Cooldown: " .. TarballsDadabaseDB.cooldown .. " seconds",
+                "  Total content: " .. Manager:GetTotalContentCount(),
+                "  In encounter: " .. tostring(encounterActive),
+                "  Instance type: " .. tostring(instanceType),
+                ""
+            }
+
+            -- Module status (registration order, so the rows match the config tabs and
+            -- do not reshuffle between invocations)
+            for _, entry in ipairs(Manager:OrderedModules()) do
+                local moduleId, module = entry.moduleId, entry.module
+                local moduleDB = Manager:GetModuleSettings(moduleId)
+                if moduleDB then
+                    local count = Manager:GetContentCount(moduleId)
+                    local told = TarballsDadabaseDB.stats[moduleId] or 0
+                    statusLines[#statusLines + 1] = "  [" .. module.name .. "] " .. (moduleDB.enabled and "ON" or "OFF") .. " - " .. count .. " items, " .. told .. " told"
+                end
+            end
+
+            for _, line in ipairs(statusLines) do
+                print(line)
+            end
+        end,
+    },
+}
+
+PrintHelp = function()
+    print("Tarball's Dadabase commands:")
+    print("  /dadabase - Open config panel")
+    for _, command in ipairs(commands) do
+        print("  /dadabase " .. (command.usage or command.name) .. " - " .. command.help)
+    end
+end
+
 SlashCmdList["TARBALLSDADABASE"] = function(msg)
     msg = (msg or ""):lower():trim()
-
-    local cooldownValue = msg:match("^cooldown%s+(%d+)$")
 
     if msg == "" then
         if Dadabase.Config then
             Dadabase.Config:Toggle()
         end
+        return
+    end
 
-    elseif msg == "version" then
-        print("Tarball's Dadabase version " .. Dadabase.VERSION)
+    local name, args = msg:match("^(%S+)%s*(.*)$")
+    name = name or msg
 
-    elseif msg == "on" then
-        -- Enable all modules
-        for moduleId in pairs(Dadabase.DatabaseManager.modules) do
-            Dadabase.DatabaseManager:SetModuleEnabled(moduleId, true)
-        end
-        print("Tarball's Dadabase enabled (all modules).")
-        if Dadabase.Config then Dadabase.Config:Refresh() end
-
-    elseif msg == "off" then
-        -- Disable all modules
-        for moduleId in pairs(Dadabase.DatabaseManager.modules) do
-            Dadabase.DatabaseManager:SetModuleEnabled(moduleId, false)
-        end
-        print("Tarball's Dadabase disabled (all modules).")
-        if Dadabase.Config then Dadabase.Config:Refresh() end
-
-    elseif msg == "debug" then
-        TarballsDadabaseDB.debug = not TarballsDadabaseDB.debug
-        print("Tarball's Dadabase debug mode " .. (TarballsDadabaseDB.debug and "enabled" or "disabled") .. ".")
-
-    elseif cooldownValue then
-        local value = math.min(tonumber(cooldownValue), 600)
-        TarballsDadabaseDB.cooldown = value
-        print("Tarball's Dadabase cooldown set to " .. value .. " seconds.")
-        if Dadabase.Config then Dadabase.Config:Refresh() end
-
-    elseif msg == "say" then
-        local _, chatType = GetCurrentGroup()
-        SendManualContent(chatType or "SAY")
-
-    elseif msg == "guild" then
-        if not IsInGuild() then
-            print("You are not in a guild!")
+    for _, command in ipairs(commands) do
+        if command.name == name then
+            command.run(args or "")
             return
         end
-        SendManualContent("GUILD")
-
-    elseif msg == "status" then
-        local _, instanceType = IsInInstance()
-        local statusLines = {
-            "Tarball's Dadabase Status:",
-            "  Global Enabled: " .. (TarballsDadabaseDB.globalEnabled and "ON" or "OFF"),
-            "  Version: " .. Dadabase.VERSION,
-            "  Debug: " .. tostring(TarballsDadabaseDB.debug),
-            "  Cooldown: " .. TarballsDadabaseDB.cooldown .. " seconds",
-            "  Total content: " .. Dadabase.DatabaseManager:GetTotalContentCount(),
-            "  In encounter: " .. tostring(encounterActive),
-            "  Instance type: " .. tostring(instanceType),
-            ""
-        }
-
-        -- Module status (registration order, so the rows match the config tabs and
-        -- do not reshuffle between invocations)
-        for _, entry in ipairs(Dadabase.DatabaseManager:OrderedModules()) do
-            local moduleId, module = entry.moduleId, entry.module
-            local moduleDB = TarballsDadabaseDB.modules[moduleId]
-            if moduleDB then
-                local count = Dadabase.DatabaseManager:GetContentCount(moduleId)
-                local stats = TarballsDadabaseDB.stats[moduleId] or 0
-                table.insert(statusLines, "  [" .. module.name .. "] " .. (moduleDB.enabled and "ON" or "OFF") .. " - " .. count .. " items, " .. stats .. " told")
-            end
-        end
-
-        for _, line in ipairs(statusLines) do
-            print(line)
-        end
-
-    else
-        print("Tarball's Dadabase commands:")
-        print("  /dadabase - Open config panel")
-        print("  /dadabase version")
-        print("  /dadabase on - Enable all modules")
-        print("  /dadabase off - Disable all modules")
-        print("  /dadabase debug")
-        print("  /dadabase cooldown <seconds>")
-        print("  /dadabase say - Send content to party/raid/instance/say")
-        print("  /dadabase guild - Send content to guild chat")
-        print("  /dadabase status")
     end
+
+    print("Unknown sub-command: " .. name)
+    PrintHelp()
 end

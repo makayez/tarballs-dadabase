@@ -1,4 +1,8 @@
 -- Database.lua - Generic content database manager
+--
+-- Owns: module registration, per-module SavedVariables (stored as deltas against
+-- the shipped defaults), the effective-content cache, content selection, and the
+-- message prefix. Knows nothing about UI or events.
 
 Dadabase = Dadabase or {}
 Dadabase.DatabaseManager = {}
@@ -17,6 +21,8 @@ Manager.moduleOrder = {}
 
 -- Immutable constants for default prefix generation. Hoisted to file scope so
 -- they are allocated once at load instead of rebuilt on every GetContentPrefix call.
+-- One shared pool for every module today; a Warcraft-flavoured pool per module would
+-- read better (CODE_REVIEW-2026-07.md, O-3).
 local PREFIX_ADJECTIVES = {
     "uplifting",
     "inspiring",
@@ -65,6 +71,9 @@ local PREFIX_VOWELS = {a = true, e = true, i = true, o = true, u = true}
 -- Prefix templates as data rather than a branch per module in GetContentPrefix:
 -- a new module only needs an entry here, and the longest possible prefix can be
 -- measured so the content editor's per-line cap is derived instead of hardcoded.
+-- A module with no entry here gets NO prefix, silently: adding a database means
+-- adding a line here (better: move these into RegisterModule and give new modules a
+-- generic fallback -- CODE_REVIEW-2026-07.md, O-3).
 local PREFIX_TEMPLATES = {
     dadjokes = "And now, for {article} {adjective} dad joke: ",
     warcraftjokes = "And now, for {article} {adjective} Warcraft joke: ",
@@ -73,6 +82,15 @@ local PREFIX_TEMPLATES = {
 }
 
 Dadabase.MAX_CHAT_MESSAGE_LENGTH = 255
+
+-- Longest custom prefix, in bytes. Enforced twice (the settings EditBox caps characters,
+-- SetCustomPrefix caps bytes) and reserved for by the content editor's MaxLetters, so it
+-- is a constant rather than two copies of the number 50.
+Dadabase.MAX_CUSTOM_PREFIX_LENGTH = 50
+
+-- Fallback vocabulary for modules registered without their own `descriptors`
+-- (the words used in the start-up message, e.g. "923 bad puns").
+Manager.defaultDescriptors = { "items", "entries", "lines", "sayings" }
 
 -- Longest prefix any module can generate (longest adjective, longest article).
 local longestAdjective = 0
@@ -86,13 +104,29 @@ for _, template in pairs(PREFIX_TEMPLATES) do
     Dadabase.MAX_PREFIX_LENGTH = math.max(Dadabase.MAX_PREFIX_LENGTH, #sample)
 end
 
--- SOUNDKIT fields can be nil on some clients/patches, so keep one fallback value
--- instead of scattering numeric literals across files.
-Dadabase.DefaultSound = SOUNDKIT.LEVEL_UP or 888
+-- Default sound. Deliberately not a hardcoded id: SOUNDKIT values move between
+-- patches, so a literal fallback is as likely to be wrong as the field itself.
+-- Prefer LEVEL_UP, else the first SOUNDKIT entry the client actually has.
+local availableSounds = SOUNDKIT or {}   -- defensive: the table is client-provided
+local _, firstAvailableSoundId = next(availableSounds)
+Dadabase.DefaultSound = availableSounds.LEVEL_UP or firstAvailableSoundId
 
 -- ============================================================================
 -- Utility Functions
 -- ============================================================================
+
+-- Shallow copy of an array/hash table. Used where a shipped default must not stay
+-- aliased by the value the user then edits.
+local function copyTable(source)
+    if type(source) ~= "table" then
+        return nil
+    end
+    local copy = {}
+    for key, value in pairs(source) do
+        copy[key] = value
+    end
+    return copy
+end
 
 -- Truncate a string to at most maxBytes bytes without splitting a multibyte
 -- UTF-8 codepoint. Lua's # and string.sub operate on bytes; cutting mid-sequence
@@ -142,6 +176,10 @@ end
 -- Module Registration
 -- ============================================================================
 
+-- config = { name, defaultContent, dbVersion, defaultSettings, descriptors }
+-- `descriptors` is optional: the nouns used to describe this module's content in
+-- player-facing text ("923 bad puns"). Keeping it with the module means a new
+-- database does not need a Core.lua edit to sound right.
 function Manager:RegisterModule(moduleId, config)
     if self.modules[moduleId] then
         -- A load-time error aborts the remaining addon files, so report and skip
@@ -155,10 +193,19 @@ function Manager:RegisterModule(moduleId, config)
         name = config.name,
         defaultContent = config.defaultContent or {},
         dbVersion = config.dbVersion or 1,
-        defaultSettings = config.defaultSettings or {}
+        defaultSettings = config.defaultSettings or {},
+        descriptors = config.descriptors
     }
 
     table.insert(self.moduleOrder, moduleId)
+end
+
+-- Random noun for a module, for the start-up message. Falls back to the generic
+-- pool so a module registered without descriptors still reads as a sentence.
+function Manager:GetRandomDescriptor(moduleId)
+    local module = self.modules[moduleId]
+    local names = (module and module.descriptors) or self.defaultDescriptors
+    return names[math.random(#names)]
 end
 
 -- Registered modules in registration order. `self.modules` is keyed by module id,
@@ -199,10 +246,13 @@ function Manager:Initialize()
         end
 
         if not moduleDB then
-            -- First install - create the module's saved-variable entry with defaults
+            -- First install - create the module's saved-variable entry with defaults.
+            -- `groups` is COPIED, not aliased: storing the module file's literal table
+            -- would make the user's checkbox state and the module's shipped defaults
+            -- the same table, so SetModuleGroup would mutate the definition of record.
             TarballsDadabaseDB.modules[moduleId] = {
                 enabled = module.defaultSettings.enabled or false,
-                groups = module.defaultSettings.groups or {},
+                groups = copyTable(module.defaultSettings.groups) or {},
                 userAdditions = {},
                 userDeletions = {},
                 dbVersion = module.dbVersion,
@@ -212,7 +262,10 @@ function Manager:Initialize()
             }
             moduleDB = TarballsDadabaseDB.modules[moduleId]
         else
-            -- Migration: Convert old 'content' array to new structure
+            -- Legacy format migration: a single 'content' array becomes the
+            -- additions/deletions delta pair. This is a one-time SavedVariables
+            -- migration living in the wrong file -- Migrations.lua is its natural
+            -- home (CODE_REVIEW-2026-07.md, O-2).
             if moduleDB.content then
                 -- Build set of default content for comparison
                 local defaultSet = {}
@@ -256,7 +309,8 @@ function Manager:Initialize()
         -- and the wipe trigger is implicit when a module is enabled).
         moduleDB.triggers = nil
 
-        -- Ensure all settings exist
+        -- Ensure all settings exist. This is the schema: a new field needs a line
+        -- here or old profiles will read it as nil forever.
         if moduleDB.groups == nil then moduleDB.groups = {} end
         if moduleDB.userAdditions == nil then moduleDB.userAdditions = {} end
         if moduleDB.userDeletions == nil then moduleDB.userDeletions = {} end
@@ -305,13 +359,9 @@ function Manager:GetEffectiveContent(moduleId)
     end
 
     local module = self.modules[moduleId]
-
-    -- Check if SavedVariables is initialized
-    if not TarballsDadabaseDB or not TarballsDadabaseDB.modules then
-        return {}
-    end
-
-    local moduleDB = TarballsDadabaseDB.modules[moduleId]
+    -- GetModuleSettings is nil until Initialize has seeded the profile, so calling
+    -- this too early yields empty content instead of an error.
+    local moduleDB = self:GetModuleSettings(moduleId)
 
     if not module or not moduleDB then
         return {}
@@ -320,7 +370,8 @@ function Manager:GetEffectiveContent(moduleId)
     local effective = {}
     local deletionSet = {}
 
-    -- Build fast lookup of deleted items
+    -- userDeletions is a flat array of the deleted lines themselves (userAdditions
+    -- holds {text=} records). Build a set so the scan below stays O(n).
     for _, item in ipairs(moduleDB.userDeletions) do
         deletionSet[item] = true
     end
@@ -357,10 +408,7 @@ end
 
 function Manager:GetTotalContentCount()
     local total = 0
-    if not self.modules then
-        return 0
-    end
-    for moduleId in pairs(self.modules) do
+    for _, moduleId in ipairs(self.moduleOrder) do
         total = total + self:GetContentCount(moduleId)
     end
     return total
@@ -368,15 +416,14 @@ end
 
 -- Per-module content counts, sorted by module name so the output is stable between
 -- logins. Modules with no content are omitted (empty databases are not advertised).
+-- Overlaps with GetTotalContentCount on purpose: the summary is for display, the
+-- total is a scalar, and neither should have to build the other's shape.
 function Manager:GetContentSummary()
     local summary = {}
-    if not self.modules then
-        return summary
-    end
-    for moduleId, module in pairs(self.modules) do
-        local count = self:GetContentCount(moduleId)
+    for _, entry in ipairs(self:OrderedModules()) do
+        local count = self:GetContentCount(entry.moduleId)
         if count > 0 then
-            table.insert(summary, { moduleId = moduleId, name = module.name, count = count })
+            summary[#summary + 1] = { moduleId = entry.moduleId, name = entry.module.name, count = count }
         end
     end
     table.sort(summary, function(a, b) return a.name < b.name end)
@@ -385,7 +432,7 @@ end
 
 function Manager:GetContentPrefix(moduleId)
     -- Check if prefix is enabled for this module
-    local moduleDB = TarballsDadabaseDB and TarballsDadabaseDB.modules and TarballsDadabaseDB.modules[moduleId]
+    local moduleDB = self:GetModuleSettings(moduleId)
 
     if not moduleDB or not moduleDB.prefixEnabled then
         return ""
@@ -427,23 +474,23 @@ end
 local matchingScratch = {}
 
 function Manager:GetRandomContent(group, ignoreTriggers)
-    -- Check if database is initialized
-    if not TarballsDadabaseDB or not TarballsDadabaseDB.modules then
-        return nil, nil
-    end
-
     -- Two-step weighted pick to avoid materializing the entire content pool
     -- (1100+ jokes) on every trigger: first choose a module weighted by its item
     -- count, then pick a uniform-random item within that module. This is
     -- distribution-equivalent to a flat uniform pick over all items
     -- (P(item) = (weight_m / total) * (1 / weight_m) = 1 / total) but allocates
-    -- nothing per item and reuses the cached content arrays directly.
+    -- nothing per item and reuses the cached content arrays directly. (One small
+    -- entry table per enabled module is still allocated per call; at one call per
+    -- wipe that is not worth pooling.)
     local matching = matchingScratch
     table.wipe(matching)
     local total = 0
 
-    for moduleId in pairs(self.modules) do
-        local moduleDB = TarballsDadabaseDB.modules[moduleId]
+    -- Registration order rather than pairs(): the weighted pick is uniform either
+    -- way, but a stable order makes the scratch layout (and any future tie-break)
+    -- reproducible.
+    for _, moduleId in ipairs(self.moduleOrder) do
+        local moduleDB = self:GetModuleSettings(moduleId)
 
         if moduleDB and moduleDB.enabled then
             -- Manual commands ignore group settings; automatic triggers require a
@@ -480,6 +527,9 @@ function Manager:GetRandomContent(group, ignoreTriggers)
     return nil, nil
 end
 
+-- The one place that reaches into SavedVariables for a module's settings. Every
+-- reader and writer below goes through it, so the "is the profile initialized?"
+-- guard exists once instead of five times.
 function Manager:GetModuleSettings(moduleId)
     if not TarballsDadabaseDB or not TarballsDadabaseDB.modules then
         return nil
@@ -487,42 +537,63 @@ function Manager:GetModuleSettings(moduleId)
     return TarballsDadabaseDB.modules[moduleId]
 end
 
+-- Settings are written through here so an uninitialized profile is a silent no-op
+-- rather than an index-into-nil error (the UI can be built before Initialize on
+-- purpose-free paths like the harness, and a click is never worth an error toast).
+local function writeSetting(moduleId, key, value)
+    local moduleDB = Manager:GetModuleSettings(moduleId)
+    if moduleDB then
+        moduleDB[key] = value
+    end
+end
+
 function Manager:SetModuleEnabled(moduleId, enabled)
-    if TarballsDadabaseDB and TarballsDadabaseDB.modules and TarballsDadabaseDB.modules[moduleId] then
-        TarballsDadabaseDB.modules[moduleId].enabled = enabled
+    writeSetting(moduleId, "enabled", enabled)
+end
+
+-- Enable or disable every registered module (/dadabase on|off). Registration
+-- order, so a debug session logs the same sequence every time.
+function Manager:SetAllModulesEnabled(enabled)
+    for _, moduleId in ipairs(self.moduleOrder) do
+        writeSetting(moduleId, "enabled", enabled)
     end
 end
 
 function Manager:SetModuleGroup(moduleId, group, enabled)
-    if TarballsDadabaseDB and TarballsDadabaseDB.modules and TarballsDadabaseDB.modules[moduleId] then
-        TarballsDadabaseDB.modules[moduleId].groups[group] = enabled
+    local moduleDB = Manager:GetModuleSettings(moduleId)
+    if moduleDB then
+        moduleDB.groups[group] = enabled
     end
 end
 
 function Manager:SetPrefixEnabled(moduleId, enabled)
-    if TarballsDadabaseDB and TarballsDadabaseDB.modules and TarballsDadabaseDB.modules[moduleId] then
-        TarballsDadabaseDB.modules[moduleId].prefixEnabled = enabled
-    end
+    writeSetting(moduleId, "prefixEnabled", enabled)
 end
 
 function Manager:SetUseCustomPrefix(moduleId, enabled)
-    if TarballsDadabaseDB and TarballsDadabaseDB.modules and TarballsDadabaseDB.modules[moduleId] then
-        TarballsDadabaseDB.modules[moduleId].useCustomPrefix = enabled
-    end
+    writeSetting(moduleId, "useCustomPrefix", enabled)
 end
 
 function Manager:SetCustomPrefix(moduleId, prefix)
-    if TarballsDadabaseDB and TarballsDadabaseDB.modules and TarballsDadabaseDB.modules[moduleId] then
-        -- Sanitize and validate prefix
-        prefix = self:SanitizeText(prefix or "")
-
-        -- Limit prefix length to 50 bytes to leave room for content. UTF-8 safe so
-        -- a multibyte prefix is not cut mid-codepoint (the edit box limits to 50
-        -- characters, which can exceed 50 bytes for non-ASCII input).
-        prefix = self:TruncateToBytes(prefix, 50)
-
-        TarballsDadabaseDB.modules[moduleId].customPrefix = prefix
+    local moduleDB = Manager:GetModuleSettings(moduleId)
+    if not moduleDB then
+        return
     end
+
+    -- Sanitize and validate prefix
+    prefix = self:SanitizeText(prefix or "")
+
+    -- Limit prefix length to 50 bytes to leave room for content. UTF-8 safe so
+    -- a multibyte prefix is not cut mid-codepoint (the edit box limits to 50
+    -- characters, which can exceed 50 bytes for non-ASCII input).
+    --
+    -- The 50-byte cap is also what keeps a CUSTOM prefix inside the chat budget:
+    -- MAX_PREFIX_LENGTH is measured from the DEFAULT templates only (60 bytes
+    -- today), so Config's per-line content cap stays valid for any allowed custom
+    -- prefix. Raising this cap means widening that derivation too.
+    prefix = self:TruncateToBytes(prefix, Dadabase.MAX_CUSTOM_PREFIX_LENGTH)
+
+    moduleDB.customPrefix = prefix
 end
 
 function Manager:SetEffectiveContent(moduleId, newContent)

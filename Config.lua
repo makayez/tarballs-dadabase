@@ -35,37 +35,66 @@ local DROPDOWN_WIDTH = 180
 local DIVIDER_WIDTH = 480
 local STATUS_CLEAR_DELAY = 3
 
--- Sound effect options
-local SOUND_OPTIONS = {
-    {text = "Level Up", value = SOUNDKIT.LEVEL_UP or Dadabase.DefaultSound},
-    {text = "Ready Check", value = SOUNDKIT.READY_CHECK or 8960},
-    {text = "Raid Warning", value = SOUNDKIT.RAID_WARNING or 8959},
-    {text = "Alarm Clock", value = SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12867},
-    {text = "Message Alert", value = SOUNDKIT.UI_WORLDQUEST_COMPLETE or 73182},
-    {text = "Whisper Received", value = SOUNDKIT.IG_CHAT_EMOTE_BUTTON or 567},
-    {text = "Quest Complete", value = SOUNDKIT.UI_QUEST_COMPLETE or 878},
-    {text = "Achievement", value = SOUNDKIT.ACHIEVEMENT_MENU_OPEN or 3337},
-    {text = "Map Ping", value = SOUNDKIT.MAP_PING or 3175},
-    {text = "Loot Coin", value = SOUNDKIT.LOOT_MONEY_COINS or 120},
-    {text = "Auction Window", value = SOUNDKIT.AUCTION_WINDOW_OPEN or 5274},
-    {text = "UI Tick", value = SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF or 857},
-    {text = "UI Error", value = SOUNDKIT.IG_MAINMENU_OPTION or 852},
-    {text = "UI Bell", value = SOUNDKIT.UI_ORDERHALL_TALENT_READY_TOAST or 73743},
-    {text = "Raid Boss Warning", value = SOUNDKIT.RAID_BOSS_EMOTE_WARNING or 44854}
+-- Sound effect options. Built from SOUNDKIT rather than hardcoded ids: a literal
+-- fallback (8960, 73743, ...) is a guess at a value that moves between patches, and
+-- a row that plays nothing is worse than a missing row. Rows whose SOUNDKIT field
+-- the client does not have are dropped, so the list is "as many as exist".
+local SOUND_LABELS = {
+    { "Level Up", "LEVEL_UP" },
+    { "Ready Check", "READY_CHECK" },
+    { "Raid Warning", "RAID_WARNING" },
+    { "Alarm Clock", "ALARM_CLOCK_WARNING_3" },
+    { "Message Alert", "UI_WORLDQUEST_COMPLETE" },
+    { "Whisper Received", "IG_CHAT_EMOTE_BUTTON" },
+    { "Quest Complete", "UI_QUEST_COMPLETE" },
+    { "Achievement", "ACHIEVEMENT_MENU_OPEN" },
+    { "Map Ping", "MAP_PING" },
+    { "Loot Coin", "LOOT_MONEY_COINS" },
+    { "Auction Window", "AUCTION_WINDOW_OPEN" },
+    { "UI Tick", "IG_MAINMENU_OPTION_CHECKBOX_OFF" },
+    { "UI Error", "IG_MAINMENU_OPTION" },
+    { "UI Bell", "UI_ORDERHALL_TALENT_READY_TOAST" },
+    { "Raid Boss Warning", "RAID_BOSS_EMOTE_WARNING" },
 }
 
--- Registered module config tabs
+local SOUND_OPTIONS = {}
+local soundkit = SOUNDKIT or {}
+for _, sound in ipairs(SOUND_LABELS) do
+    local id = soundkit[sound[2]]
+    if id then
+        SOUND_OPTIONS[#SOUND_OPTIONS + 1] = { text = sound[1], value = id }
+    end
+end
+
+-- Name shown for a stored sound id, for the dropdown's label. Defaults to the first
+-- option so a profile pointing at a sound this client no longer has still reads as
+-- something playable.
+local function SoundNameFor(soundId)
+    for _, option in ipairs(SOUND_OPTIONS) do
+        if option.value == soundId then
+            return option.text
+        end
+    end
+    return SOUND_OPTIONS[1] and SOUND_OPTIONS[1].text or ""
+end
+
+-- Registered module config tabs, in module-file load order.
 Config.moduleTabs = {}
 
 -- ============================================================================
 -- Module Tab Registration
 -- ============================================================================
 
+-- Every module's tab is the same generic content editor, so buildContent is
+-- optional and defaults to it. A module that ever needs a bespoke tab passes its
+-- own builder and nothing else changes.
 function Config:RegisterModuleTab(moduleId, config)
     table.insert(self.moduleTabs, {
         moduleId = moduleId,
         name = config.name,
-        buildContent = config.buildContent
+        buildContent = config.buildContent or function(container, id)
+            self:BuildModuleContent(container, id)
+        end,
     })
 end
 
@@ -73,8 +102,9 @@ end
 -- Helper Functions
 -- ============================================================================
 
--- Tab buttons are stacked in the left gutter. Position is derived from the number
--- of buttons already added, so it is stable regardless of when the panel is shown.
+-- Tab buttons are stacked in the left gutter. The helper appends the button to
+-- tabButtons itself, so position always matches the tab it belongs to -- callers
+-- cannot get out of step by inserting later (or forgetting to).
 local function CreateTabButton(panel, text, tabButtons)
     local tabBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     tabBtn:SetSize(TAB_BUTTON_WIDTH, TAB_BUTTON_HEIGHT)
@@ -83,6 +113,7 @@ local function CreateTabButton(panel, text, tabButtons)
     tabBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, yOffset)
 
     tabBtn:SetText(text)
+    tabButtons[#tabButtons + 1] = tabBtn
     return tabBtn
 end
 
@@ -92,6 +123,79 @@ local function CreateTabFrame(panel)
     tab:SetPoint("TOPLEFT", TAB_GUTTER_WIDTH, TAB_START_Y)
     tab:SetPoint("BOTTOMRIGHT", -20, 20)
     return tab
+end
+
+-- The About tab is static text, so it is built in one place and kept out of the
+-- panel wiring. Offsets are a single downward cursor: add a section and the ones
+-- below it move with it. (Measuring with GetStringHeight instead would be tidier
+-- but ties the layout to font metrics at build time.)
+local function BuildAboutTab(tab)
+    local y = -10
+
+    local aboutTitle = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    aboutTitle:SetPoint("TOP", 0, y)
+    aboutTitle:SetText("Tarball's Dadabase")
+    y = y - 40
+
+    local aboutDesc = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    aboutDesc:SetPoint("TOPLEFT", 20, y)
+    aboutDesc:SetPoint("TOPRIGHT", -20, y)
+    aboutDesc:SetJustifyH("LEFT")
+    aboutDesc:SetSpacing(3)
+    aboutDesc:SetText(
+        "A World of Warcraft addon that shares uplifting dad jokes, Warcraft puns, " ..
+        "motivational quotes, and memorable guild sayings when your raid wipes.\n\n" ..
+        "Perfect for lightening the mood after a difficult encounter!"
+    )
+    y = y - 100
+
+    local howToTitle = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    howToTitle:SetPoint("TOPLEFT", 20, y)
+    howToTitle:SetText("How to Add Your Own Content")
+    y = y - 30
+
+    local howToDesc = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    howToDesc:SetPoint("TOPLEFT", 30, y)
+    howToDesc:SetPoint("TOPRIGHT", -20, y)
+    howToDesc:SetJustifyH("LEFT")
+    howToDesc:SetSpacing(3)
+    howToDesc:SetText(
+        "1. Navigate to the Dad Jokes, Warcraft Jokes, Demotivational, or Guild Quotes tabs\n" ..
+        "2. Scroll to the content editor at the bottom\n" ..
+        "3. Add your own jokes or quotes (one per line)\n" ..
+        "4. Delete any lines you don't want\n" ..
+        "5. Click 'Save Changes' to update\n\n" ..
+        "Your custom additions will be preserved even when the addon updates with new default content!"
+    )
+    y = y - 150
+
+    local githubTitle = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    githubTitle:SetPoint("TOPLEFT", 20, y)
+    githubTitle:SetText("GitHub Repository")
+    y = y - 30
+
+    local githubLink = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    githubLink:SetPoint("TOPLEFT", 30, y)
+    githubLink:SetJustifyH("LEFT")
+    githubLink:SetText("https://github.com/makayez/tarballs-dadabase")
+    y = y - 50
+
+    local thanksTitle = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    thanksTitle:SetPoint("TOPLEFT", 20, y)
+    thanksTitle:SetText("Thank You!")
+    y = y - 30
+
+    local thanksDesc = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    thanksDesc:SetPoint("TOPLEFT", 30, y)
+    thanksDesc:SetPoint("TOPRIGHT", -20, y)
+    thanksDesc:SetJustifyH("LEFT")
+    thanksDesc:SetSpacing(3)
+    thanksDesc:SetText(
+        "Thank you for using Tarball's Dadabase! I hope this addon brings a smile to your " ..
+        "raid team's faces during those challenging progression nights.\n\n" ..
+        "May your wipes be few and your dad jokes be legendary!\n\n" ..
+        "- Tarball-Whisperwind"
+    )
 end
 
 -- ============================================================================
@@ -139,83 +243,14 @@ local function CreateConfigPanel()
     -- About Tab (first tab)
     local aboutTabBtn = CreateTabButton(panel, "About", tabButtons)
     aboutTabBtn:SetScript("OnClick", function() ShowTab(1) end)
-    table.insert(tabButtons, aboutTabBtn)
 
     local aboutTab = CreateTabFrame(panel)
     table.insert(tabs, aboutTab)
-
-    -- Build about tab content
-    local aboutYOffset = -10
-
-    local aboutTitle = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    aboutTitle:SetPoint("TOP", 0, aboutYOffset)
-    aboutTitle:SetText("Tarball's Dadabase")
-    aboutYOffset = aboutYOffset - 40
-
-    local aboutDesc = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    aboutDesc:SetPoint("TOPLEFT", 20, aboutYOffset)
-    aboutDesc:SetPoint("TOPRIGHT", -20, aboutYOffset)
-    aboutDesc:SetJustifyH("LEFT")
-    aboutDesc:SetSpacing(3)
-    aboutDesc:SetText(
-        "A World of Warcraft addon that shares uplifting dad jokes, Warcraft puns, " ..
-        "motivational quotes, and memorable guild sayings when your raid wipes.\n\n" ..
-        "Perfect for lightening the mood after a difficult encounter!"
-    )
-    aboutYOffset = aboutYOffset - 100
-
-    local howToTitle = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    howToTitle:SetPoint("TOPLEFT", 20, aboutYOffset)
-    howToTitle:SetText("How to Add Your Own Content")
-    aboutYOffset = aboutYOffset - 30
-
-    local howToDesc = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    howToDesc:SetPoint("TOPLEFT", 30, aboutYOffset)
-    howToDesc:SetPoint("TOPRIGHT", -20, aboutYOffset)
-    howToDesc:SetJustifyH("LEFT")
-    howToDesc:SetSpacing(3)
-    howToDesc:SetText(
-        "1. Navigate to the Dad Jokes, Warcraft Jokes, Demotivational, or Guild Quotes tabs\n" ..
-        "2. Scroll to the content editor at the bottom\n" ..
-        "3. Add your own jokes or quotes (one per line)\n" ..
-        "4. Delete any lines you don't want\n" ..
-        "5. Click 'Save Changes' to update\n\n" ..
-        "Your custom additions will be preserved even when the addon updates with new default content!"
-    )
-    aboutYOffset = aboutYOffset - 150
-
-    local githubTitle = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    githubTitle:SetPoint("TOPLEFT", 20, aboutYOffset)
-    githubTitle:SetText("GitHub Repository")
-    aboutYOffset = aboutYOffset - 30
-
-    local githubLink = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    githubLink:SetPoint("TOPLEFT", 30, aboutYOffset)
-    githubLink:SetJustifyH("LEFT")
-    githubLink:SetText("https://github.com/makayez/tarballs-dadabase")
-    aboutYOffset = aboutYOffset - 50
-
-    local thanksTitle = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    thanksTitle:SetPoint("TOPLEFT", 20, aboutYOffset)
-    thanksTitle:SetText("Thank You!")
-    aboutYOffset = aboutYOffset - 30
-
-    local thanksDesc = aboutTab:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    thanksDesc:SetPoint("TOPLEFT", 30, aboutYOffset)
-    thanksDesc:SetPoint("TOPRIGHT", -20, aboutYOffset)
-    thanksDesc:SetJustifyH("LEFT")
-    thanksDesc:SetSpacing(3)
-    thanksDesc:SetText(
-        "Thank you for using Tarball's Dadabase! I hope this addon brings a smile to your " ..
-        "raid team's faces during those challenging progression nights.\n\n" ..
-        "May your wipes be few and your dad jokes be legendary!\n\n" ..
-        "- Tarball-Whisperwind"
-    )
+    BuildAboutTab(aboutTab)
 
     -- Settings Tab (second tab)
     local settingsTabBtn = CreateTabButton(panel, "Settings", tabButtons)
     settingsTabBtn:SetScript("OnClick", function() ShowTab(2) end)
-    table.insert(tabButtons, settingsTabBtn)
 
     settingsTab = CreateTabFrame(panel)
     table.insert(tabs, settingsTab)
@@ -259,24 +294,20 @@ local function CreateConfigPanel()
     statsLabel:SetText("Statistics:")
     yOffset = yOffset - 25
 
+    -- Rows come back in registration order, so the list cannot reshuffle between
+    -- opens (pairs over a string-keyed table has no defined order).
     local function GetModuleStats()
         local stats = {}
         -- Check if database is initialized
-        if not Manager.modules or not TarballsDadabaseDB or not TarballsDadabaseDB.stats then
+        if not TarballsDadabaseDB.stats then
             return stats
         end
-
-        -- Registration order keeps the rows stable between opens; pairs over a
-        -- string-keyed table has no defined order and reshuffled the list.
-        for _, moduleId in ipairs(Manager.moduleOrder) do
-            local module = Manager.modules[moduleId]
-            if module then
-                stats[#stats + 1] = {
-                    name = module.name,
-                    count = Manager:GetContentCount(moduleId),
-                    told = TarballsDadabaseDB.stats[moduleId] or 0
-                }
-            end
+        for _, entry in ipairs(Manager:OrderedModules()) do
+            stats[#stats + 1] = {
+                name = entry.module.name,
+                count = Manager:GetContentCount(entry.moduleId),
+                told = TarballsDadabaseDB.stats[entry.moduleId] or 0
+            }
         end
         return stats
     end
@@ -385,14 +416,7 @@ local function CreateConfigPanel()
     end)
 
     -- Set initial dropdown text
-    local currentSound = "Level Up"
-    for _, option in ipairs(SOUND_OPTIONS) do
-        if option.value == TarballsDadabaseDB.soundEffect then
-            currentSound = option.text
-            break
-        end
-    end
-    UIDropDownMenu_SetText(soundDropdown, currentSound)
+    UIDropDownMenu_SetText(soundDropdown, SoundNameFor(TarballsDadabaseDB.soundEffect))
 
     -- Test sound button
     local testSoundBtn = CreateFrame("Button", nil, settingsTab, "UIPanelButtonTemplate")
@@ -413,25 +437,16 @@ local function CreateConfigPanel()
         globalEnableCheckbox:SetChecked(ToBoolean(TarballsDadabaseDB.globalEnabled))
         cooldownSlider:SetValue(TarballsDadabaseDB.cooldown)  -- fires OnValueChanged, which updates valueText
         soundCheckbox:SetChecked(ToBoolean(TarballsDadabaseDB.soundEnabled))
-
-        local soundName = "Level Up"
-        for _, option in ipairs(SOUND_OPTIONS) do
-            if option.value == TarballsDadabaseDB.soundEffect then
-                soundName = option.text
-                break
-            end
-        end
-        UIDropDownMenu_SetText(soundDropdown, soundName)
+        UIDropDownMenu_SetText(soundDropdown, SoundNameFor(TarballsDadabaseDB.soundEffect))
 
         UpdateStats()
     end
 
     -- Module Tabs
     for _, moduleTab in ipairs(Config.moduleTabs) do
-        local tabBtn = CreateTabButton(panel, moduleTab.name, tabButtons)
         local tabIndex = #tabs + 1
+        local tabBtn = CreateTabButton(panel, moduleTab.name, tabButtons)
         tabBtn:SetScript("OnClick", function() ShowTab(tabIndex) end)
-        table.insert(tabButtons, tabBtn)
 
         local moduleTabFrame = CreateTabFrame(panel)
         table.insert(tabs, moduleTabFrame)
@@ -514,6 +529,199 @@ local function AddWarningBanner(container)
     return warningFrame
 end
 
+-- The per-module content editor: bordered scroll frame, multi-line EditBox, and the
+-- Save/Reset bar. Split out of BuildModuleContent because it is the part of a module
+-- tab with behaviour of its own -- line parsing, sanitizing, change tracking, cache
+-- invalidation -- while the caller only does layout. `contentLabel` is the caller's
+-- count label; it is the one widget the editor has to update from inside.
+--
+-- Save and Reset are gated ONLY on "editor text differs from stored text", never on
+-- the global or module enabled state: content has to be committable while a module is
+-- off (Guild Quotes ships empty and disabled, so gating Save would make it impossible
+-- to populate). That is also why a RefreshControls pass -- panel reopen, or
+-- /dadabase on|off -- cannot gray out Save underneath a user with unsaved edits.
+local function BuildContentEditor(container, moduleId, moduleDB, contentLabel)
+    -- Bordered frame that visually groups the editor and its button bar.
+    local editorBorder = CreateFrame("Frame", nil, container, "BackdropTemplate")
+    editorBorder:SetPoint("TOPLEFT", 5, -425)
+    editorBorder:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -5, 20)
+    editorBorder:SetBackdrop({
+        bgFile = "Interface/Tooltips/UI-Tooltip-Background",
+        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
+        tile = true,
+        tileSize = 16,
+        edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 }
+    })
+    editorBorder:SetBackdropColor(0, 0, 0, 0.8)
+    editorBorder:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+
+    local scrollFrame = CreateFrame("ScrollFrame", nil, editorBorder, "UIPanelScrollFrameTemplate")
+    scrollFrame:SetPoint("TOPLEFT", 10, -10)
+    scrollFrame:SetPoint("BOTTOMRIGHT", -30, 45)  -- Leave room for buttons at bottom
+
+    local editBox = CreateFrame("EditBox", nil, scrollFrame)
+    editBox:SetMultiLine(true)
+    editBox:SetAutoFocus(false)
+    editBox:SetFontObject("GameFontHighlightSmall")
+    editBox:SetWidth(EDITOR_WIDTH)
+    -- No MaxLetters: truncating a 900-line paste mid-entry would silently corrupt
+    -- content. The per-line cap is enforced on Save instead.
+    editBox:SetMaxLetters(0)
+    editBox:SetEnabled(true)
+    editBox:EnableMouse(true)
+    editBox:EnableKeyboard(true)
+    editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+    scrollFrame:SetScrollChild(editBox)
+
+    -- Click handlers to ensure focus (this is what actually fixes Guild Quotes:
+    -- clicking the border or the scroll area, not just the text itself)
+    editorBorder:EnableMouse(true)
+    editorBorder:SetScript("OnMouseDown", function()
+        editBox:SetFocus()
+    end)
+
+    scrollFrame:EnableMouse(true)
+    scrollFrame:SetScript("OnMouseDown", function()
+        editBox:SetFocus()
+    end)
+
+    -- Divider line between editor and button bar
+    local buttonDivider = editorBorder:CreateTexture(nil, "ARTWORK")
+    buttonDivider:SetColorTexture(0.5, 0.5, 0.5, 0.5)
+    buttonDivider:SetHeight(1)
+    buttonDivider:SetPoint("BOTTOMLEFT", editorBorder, "BOTTOMLEFT", 10, 40)
+    buttonDivider:SetPoint("BOTTOMRIGHT", editorBorder, "BOTTOMRIGHT", -10, 40)
+
+    -- Button bar inside editor frame (visually groups buttons with editor)
+    local saveBtn = CreateFrame("Button", nil, editorBorder, "UIPanelButtonTemplate")
+    saveBtn:SetSize(100, 25)
+    saveBtn:SetPoint("BOTTOMLEFT", editorBorder, "BOTTOMLEFT", 10, 10)
+    saveBtn:SetText("Save Changes")
+    saveBtn:Disable()
+
+    local statusLabel = editorBorder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    statusLabel:SetPoint("LEFT", saveBtn, "RIGHT", 10, 0)
+    statusLabel:SetText("")
+
+    local resetBtn = CreateFrame("Button", nil, editorBorder, "UIPanelButtonTemplate")
+    resetBtn:SetSize(120, 25)
+    resetBtn:SetPoint("BOTTOMRIGHT", editorBorder, "BOTTOMRIGHT", -10, 10)
+    resetBtn:SetText("Reset to Defaults")
+    resetBtn:Disable()
+
+    -- originalText is what is stored; isDirty is only ever "editor text ~= stored text".
+    local originalText = ""
+    local isDirty = false
+
+    -- Both buttons move together and only on a clean <-> dirty transition, so every
+    -- state change goes through here. Worth the indirection: OnTextChanged is the only
+    -- per-keystroke code in the addon, and on a 900+ line Dad Jokes database GetText()
+    -- copies the whole buffer out of the EditBox each time -- this handler should do
+    -- nothing else beyond one comparison and (usually) an early return.
+    local function SetDirty(dirty)
+        if dirty == isDirty then
+            return
+        end
+        isDirty = dirty
+        if dirty then
+            saveBtn:Enable()
+            resetBtn:Enable()
+        else
+            saveBtn:Disable()
+            resetBtn:Disable()
+        end
+    end
+
+    -- Reload the editor from stored content. Called on build, after Save (so the
+    -- screen cannot disagree with what was persisted: over-length lines are skipped,
+    -- formatting codes stripped, duplicates collapsed), and after Reset.
+    local function LoadContent()
+        local content = Manager:GetEffectiveContent(moduleId)
+        local text = table.concat(content, "\n")
+        editBox:SetText(text)
+        originalText = text
+
+        -- Size the scroll child to the content, with a 10-line floor so the editor
+        -- never collapses to a sliver when a database is empty.
+        local numLines = math.max(#content, 10)
+        editBox:SetHeight(math.max(numLines * EDITOR_LINE_HEIGHT, EDITOR_MIN_HEIGHT))
+
+        editBox:SetCursorPosition(0)
+        contentLabel:SetText("Content Editor (" .. #content .. " items)")
+        SetDirty(false)
+    end
+
+    -- userInput is false for programmatic SetText, which is precisely the LoadContent
+    -- case that must not be mistaken for an edit.
+    editBox:SetScript("OnTextChanged", function(self, userInput)
+        if userInput then
+            SetDirty(self:GetText() ~= originalText)
+        end
+    end)
+
+    -- Parses the buffer into a content list: one entry per line, blanks dropped,
+    -- over-length lines skipped (never split -- there is no multi-message logic), then
+    -- sanitized. SetEffectiveContent stores only the delta against shipped defaults and
+    -- collapses duplicates.
+    saveBtn:SetScript("OnClick", function()
+        local newContent = {}
+        local skippedLines = 0
+
+        for rawLine in editBox:GetText():gmatch("[^\r\n]+") do
+            local line = rawLine:trim()
+            if line ~= "" then
+                if #line > MAX_CONTENT_ENTRY_LENGTH then
+                    skippedLines = skippedLines + 1
+                else
+                    -- Every WoW formatting code starts with `|`, so one plain substring
+                    -- test decides whether the 6-pass sanitizer has anything to do. On a
+                    -- 900-line Dad Jokes save that is the difference between ~6 gsubs and
+                    -- ~5,500 -- the only measurable thing this editor does on click.
+                    if line:find("|", 1, true) then
+                        line = Manager:SanitizeText(line)
+                    end
+                    if line ~= "" then
+                        newContent[#newContent + 1] = line
+                    end
+                end
+            end
+        end
+
+        Manager:SetEffectiveContent(moduleId, newContent)
+        LoadContent()
+
+        -- Feedback uses the stored count, not the count that was typed.
+        local message = "Saved! (" .. Manager:GetContentCount(moduleId) .. " items)"
+        if skippedLines > 0 then
+            message = message .. " (" .. skippedLines .. " lines over "
+                .. MAX_CONTENT_ENTRY_LENGTH .. " chars, skipped)"
+        end
+        statusLabel:SetText(message)
+
+        C_Timer.After(STATUS_CLEAR_DELAY, function()
+            statusLabel:SetText("")
+        end)
+    end)
+
+    resetBtn:SetScript("OnClick", function()
+        -- Clear all user changes, then drop the cache so the runtime sees defaults
+        -- immediately rather than at next login.
+        moduleDB.userAdditions = {}
+        moduleDB.userDeletions = {}
+        Manager:InvalidateCache(moduleId)
+        LoadContent()
+        statusLabel:SetText("Reset to defaults!")
+        C_Timer.After(STATUS_CLEAR_DELAY, function()
+            statusLabel:SetText("")
+        end)
+    end)
+
+    -- The editor owns its own first load; the caller does not reach back in.
+    LoadContent()
+end
+
 function Config:BuildModuleContent(container, moduleId)
     local moduleDB = Manager:GetModuleSettings(moduleId)
     if not moduleDB then return end
@@ -557,7 +765,7 @@ function Config:BuildModuleContent(container, moduleId)
     prefixInput:SetPoint("TOPLEFT", 40, -285)
     prefixInput:SetSize(440, 20)
     prefixInput:SetAutoFocus(false)
-    prefixInput:SetMaxLetters(50)
+    prefixInput:SetMaxLetters(Dadabase.MAX_CUSTOM_PREFIX_LENGTH)
     prefixInput:SetText(moduleDB.customPrefix or "")
     prefixInput:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
@@ -601,180 +809,15 @@ function Config:BuildModuleContent(container, moduleId)
 
     AddHelpText(container, -400, "Edit the content below (one item per line, max " .. MAX_CONTENT_ENTRY_LENGTH .. " characters per line to allow room for prefix). Click 'Save Changes' to apply your edits.")
 
-    -- Multi-line text editor with border (includes buttons at bottom)
-    local editorBorder = CreateFrame("Frame", nil, container, "BackdropTemplate")
-    editorBorder:SetPoint("TOPLEFT", 5, -425)
-    editorBorder:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -5, 20)
-    editorBorder:SetBackdrop({
-        bgFile = "Interface/Tooltips/UI-Tooltip-Background",
-        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
-        tile = true,
-        tileSize = 16,
-        edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 }
-    })
-    editorBorder:SetBackdropColor(0, 0, 0, 0.8)
-    editorBorder:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+    -- Everything from the divider down is the editor's own layout and behaviour,
+    -- so it is built by BuildContentEditor.
+    BuildContentEditor(container, moduleId, moduleDB, contentLabel)
 
-    local scrollFrame = CreateFrame("ScrollFrame", nil, editorBorder, "UIPanelScrollFrameTemplate")
-    scrollFrame:SetPoint("TOPLEFT", 10, -10)
-    scrollFrame:SetPoint("BOTTOMRIGHT", -30, 45)  -- Leave room for buttons at bottom
-
-    local editBox = CreateFrame("EditBox", nil, scrollFrame)
-    editBox:SetMultiLine(true)
-    editBox:SetAutoFocus(false)
-    editBox:SetFontObject("GameFontHighlightSmall")
-    editBox:SetWidth(EDITOR_WIDTH)
-    editBox:SetMaxLetters(0)
-    editBox:SetEnabled(true)
-    editBox:EnableMouse(true)
-    editBox:EnableKeyboard(true)
-    editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-
-    scrollFrame:SetScrollChild(editBox)
-
-    -- Click handlers to ensure focus (this is what actually fixes Guild Quotes)
-    editorBorder:EnableMouse(true)
-    editorBorder:SetScript("OnMouseDown", function(self)
-        editBox:SetFocus()
-    end)
-
-    scrollFrame:EnableMouse(true)
-    scrollFrame:SetScript("OnMouseDown", function(self)
-        editBox:SetFocus()
-    end)
-
-    -- Divider line between editor and button bar
-    local buttonDivider = editorBorder:CreateTexture(nil, "ARTWORK")
-    buttonDivider:SetColorTexture(0.5, 0.5, 0.5, 0.5)
-    buttonDivider:SetHeight(1)
-    buttonDivider:SetPoint("BOTTOMLEFT", editorBorder, "BOTTOMLEFT", 10, 40)
-    buttonDivider:SetPoint("BOTTOMRIGHT", editorBorder, "BOTTOMRIGHT", -10, 40)
-
-    -- Button bar inside editor frame (visually groups buttons with editor)
-    local saveBtn = CreateFrame("Button", nil, editorBorder, "UIPanelButtonTemplate")
-    saveBtn:SetSize(100, 25)
-    saveBtn:SetPoint("BOTTOMLEFT", editorBorder, "BOTTOMLEFT", 10, 10)
-    saveBtn:SetText("Save Changes")
-    saveBtn:Disable()
-
-    local statusLabel = editorBorder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    statusLabel:SetPoint("LEFT", saveBtn, "RIGHT", 10, 0)
-    statusLabel:SetText("")
-
-    local resetBtn = CreateFrame("Button", nil, editorBorder, "UIPanelButtonTemplate")
-    resetBtn:SetSize(120, 25)
-    resetBtn:SetPoint("BOTTOMRIGHT", editorBorder, "BOTTOMRIGHT", -10, 10)
-    resetBtn:SetText("Reset to Defaults")
-    resetBtn:Disable()
-
-    -- Track original content for change detection
-    local originalText = ""
-
-    local function LoadContent()
-        local content = Manager:GetEffectiveContent(moduleId)
-        local text = table.concat(content, "\n")
-        editBox:SetText(text)
-        originalText = text
-
-        -- Calculate height based on content (ensure minimum height even when empty)
-        local numLines = math.max(#content, 10)  -- Minimum 10 lines visible
-        local calculatedHeight = math.max(numLines * EDITOR_LINE_HEIGHT, EDITOR_MIN_HEIGHT)
-        editBox:SetHeight(calculatedHeight)
-
-        editBox:SetCursorPosition(0)
-        contentLabel:SetText("Content Editor (" .. #content .. " items)")
-        saveBtn:Disable()
-        resetBtn:Disable()
-    end
-
-    container.LoadContent = LoadContent
-
-    -- Enable/disable buttons based on text changes
-    editBox:SetScript("OnTextChanged", function(self, userInput)
-        if userInput then
-            local currentText = self:GetText()
-            if currentText ~= originalText then
-                saveBtn:Enable()
-                resetBtn:Enable()
-            else
-                saveBtn:Disable()
-                resetBtn:Disable()
-            end
-        end
-    end)
-
-    saveBtn:SetScript("OnClick", function()
-        local text = editBox:GetText()
-        local newContent = {}
-        local skippedLines = 0
-
-        -- Parse lines (split by newline)
-        for rawLine in text:gmatch("[^\r\n]+") do
-            local line = rawLine:trim()
-            if line ~= "" then
-                -- Validate line length against the single-message cap (over-limit
-                -- lines are skipped, not split -- there is no multi-message logic)
-                if #line > MAX_CONTENT_ENTRY_LENGTH then
-                    skippedLines = skippedLines + 1
-                else
-                    -- Sanitize input - remove WoW formatting codes
-                    line = Manager:SanitizeText(line)
-                    if line ~= "" then
-                        table.insert(newContent, line)
-                    end
-                end
-            end
-        end
-
-        -- Update the database
-        Manager:SetEffectiveContent(moduleId, newContent)
-
-        -- Reload the editor from canonical stored content so the displayed text
-        -- always matches what was persisted (skipped over-length lines, sanitized
-        -- formatting codes, and collapsed duplicates would otherwise linger on
-        -- screen behind a "Saved!" message). LoadContent re-reads GetEffectiveContent,
-        -- resets originalText, resizes, disables the buttons, and updates the count.
-        LoadContent()
-
-        -- Show feedback using the actual stored count
-        local savedCount = Manager:GetContentCount(moduleId)
-        local message = "Saved! (" .. savedCount .. " items)"
-        if skippedLines > 0 then
-            message = message .. " (" .. skippedLines .. " lines over "
-                .. MAX_CONTENT_ENTRY_LENGTH .. " chars, skipped)"
-        end
-        statusLabel:SetText(message)
-
-        -- Clear status after 3 seconds
-        C_Timer.After(STATUS_CLEAR_DELAY, function()
-            statusLabel:SetText("")
-        end)
-    end)
-
-    resetBtn:SetScript("OnClick", function()
-        -- Clear all user changes
-        moduleDB.userAdditions = {}
-        moduleDB.userDeletions = {}
-        -- Invalidate content cache so runtime uses fresh defaults
-        Manager:InvalidateCache(moduleId)
-        LoadContent()
-        statusLabel:SetText("Reset to defaults!")
-        C_Timer.After(STATUS_CLEAR_DELAY, function()
-            statusLabel:SetText("")
-        end)
-    end)
-
-    -- Controls disabled when the addon or this module is disabled. enableCheckbox,
-    -- editBox, saveBtn and resetBtn stay interactive on purpose: content can be
-    -- composed and committed before a module is switched on (Guild Quotes ships
-    -- empty and disabled, so gating Save would make it impossible to populate).
-    -- Save/Reset are gated only by whether the editor text has changed, so a
-    -- RefreshControls pass (panel reopen, /dadabase on|off) cannot gray them out
-    -- underneath a user who has unsaved edits. customPrefixCheckbox and
-    -- prefixInput are handled by UpdatePrefixControls.
+    -- Controls disabled when the addon or this module is disabled. enableCheckbox and
+    -- everything inside the editor stay interactive on purpose (see the note on
+    -- BuildContentEditor). customPrefixCheckbox and prefixInput are handled separately
+    -- by UpdatePrefixControls, because their state also depends on the prefix toggle.
     local moduleControls = {raidCheckbox, partyCheckbox, prefixCheckbox}
-    local controlsWithTooltips = {raidCheckbox, partyCheckbox, prefixCheckbox}
 
     -- Tooltip handlers (defined once to prevent memory leaks)
     local function ShowGlobalDisabledTooltip(self)
@@ -848,9 +891,6 @@ function Config:BuildModuleContent(container, moduleId)
 
         local controlsEnabled = globalEnabled and moduleEnabled
         for _, control in ipairs(moduleControls) do
-            SetControlState(control, controlsEnabled, nil)
-        end
-        for _, control in ipairs(controlsWithTooltips) do
             SetControlState(control, controlsEnabled, tooltipType)
         end
 
@@ -866,8 +906,8 @@ function Config:BuildModuleContent(container, moduleId)
 
     -- Re-apply saved-variable values into this module tab's widgets. Called on panel
     -- open (and after slash commands) so checkbox/prefix state cannot drift from the
-    -- the database. Intentionally does NOT reload the content editor: no slash command edits
-    -- content, and reloading would discard a user's unsaved edits.
+    -- database. Intentionally does NOT reload the content editor: no slash command
+    -- edits content, and reloading would discard a user's unsaved edits.
     container.SyncFromDB = function()
         enableCheckbox:SetChecked(ToBoolean(moduleDB.enabled))
         raidCheckbox:SetChecked(ToBoolean(moduleDB.groups.raid))
@@ -879,7 +919,6 @@ function Config:BuildModuleContent(container, moduleId)
     end
 
     RefreshControls()
-    LoadContent()
 end
 
 -- ============================================================================

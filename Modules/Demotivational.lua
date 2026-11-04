@@ -73,10 +73,22 @@ local defaultSayings = {
     "Happiness is just sadness that hasn't happened yet."
 }
 
+-- Words used to describe this database in the start-up message (e.g. "923 bad puns").
+-- They live here because they belong to the content, not to Core.lua: adding a
+-- database should not mean editing a table in another file.
+local descriptors = {
+    "demotivational sayings", "words of despair", "pessimistic proverbs", "gloomy gems",
+    "downer sayings", "gallows humor", "cynical one-liners", "salty truths", "words of woe",
+    "defeatist proverbs", "wipe-night wisdom", "repair-bill wisdom", "gloomy one-liners",
+    "cynical classics", "pessimistic pearls", "downer classics", "words of doubt",
+    "salty sayings",
+}
+
 -- Register with Database Manager
 Dadabase.DatabaseManager:RegisterModule("demotivational", {
     name = "Demotivational",
     defaultContent = defaultSayings,
+    descriptors = descriptors,
     dbVersion = 1,
     defaultSettings = {
         enabled = false,
@@ -87,10 +99,6 @@ Dadabase.DatabaseManager:RegisterModule("demotivational", {
     }
 })
 
--- Register config tab
-Dadabase.Config:RegisterModuleTab("demotivational", {
-    name = "Demotivational",
-    buildContent = function(container, moduleId)
-        Dadabase.Config:BuildModuleContent(container, moduleId)
-    end
-})
+-- Register the config tab. The generic content editor is the default, so a module
+-- only names itself here unless it needs a bespoke tab.
+Dadabase.Config:RegisterModuleTab("demotivational", { name = "Demotivational" })
