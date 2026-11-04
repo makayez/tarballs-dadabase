@@ -86,14 +86,54 @@ local defaultJokes = {
     "The treant Gnarlgar is a frail leader with a mysterious aura, bad breath, and rough feet from walking everywhere... He is a super-calloused-fragile-mystic-hexed-by-halitosis.",
     "Where do Kul Tiran pirates get their hooks? Second hand stores",
     "What did the restro druid say about the girl they didn't know? I've never met herbivore.",
-    "What's a warlock's favorite drink? Shardonnay"
+    "What's a warlock's favorite drink? Shardonnay",
+
+    -- Moved in from Dad Jokes in 0.6.3: race/class/profession-flavoured puns that read as
+    -- game content first. User deletions of these follow them (Migrations.lua batch 2).
+    "What do you call an unimpressed robot? Sighborg",
+    "What do you call a psychic gnome who escapes from jail? A small medium at large",
+    "There once was a gnome king who was only 12 inches tall... He was a terrible king, but an amazing ruler.",
+    "What do you call a fashionable lawn statue with an excellent sense of rhythmn? A metro-gnome",
+    "What do you call a dwarf signaling hello? A microwave",
+    "I got hit with a pickaxe. It's just a miner injury.",
+    "Why did the miner get fired from his job? He took it for granite...",
+    "I've been pressing tomatoes on my stuff for three days now... But I still can't find any of this ketchup gear everyone's been talking about!",
+    "Our wedding was so beautiful, even the cake was in tiers.",
+    "How do you make holy water? You boil the hell out of it.",
+    "Where do young trees go to learn? Elementree school.",
+    "Why was Santa's little helper feeling depressed? Because he has low elf esteem.",
+    "I once entered the rogues' world kleptomaniac championships. I took gold, silver, and bronze.",
+    "People always ask rouges how they can sneak chocolate into movie theatres. Well lets just say, they have a few Twix up their sleeves.",
+    "What do you call a fibbing feral? A lion.",
+    "What's a feral's favorite drink? Mice water",
+    "Did you hear about the guy who put a feral on a hot air balloon? It caused an uproar.",
+    "A hunter killed 11 rabbits. They were very odd, but they were prime",
+    "You might be an engineer if... If you've used coat hangers and duct tape for something other than hanging coats and taping ducts",
+    "How do you get an engineer to do something you want them to do? Tell them it's impossible",
+    "How do you fix a damaged jack-o-lantern? You use a pumpkin patch.",
+    "What do you call a monkey in a mine field? A babooooom!",
+    "Why did the non-binary prospector head west? There was gold in them/their hills!",
+    "I bought a dog from a blacksmith in town. As soon as I got him home he made a bolt for the door",
+}
+
+-- Words used to describe this database in the start-up message (e.g. "923 bad puns").
+-- They live here because they belong to the content, not to Core.lua: adding a
+-- database should not mean editing a table in another file.
+local descriptors = {
+    "Azeroth groaners", "Warcraft groaners", "puns of Azeroth", "goblin-engineered puns",
+    "lore-accurate groaners", "raid-night groaners", "LFD groaners", "punny one-liners",
+    "Shazam-tier groaners", "Lag-terning jokes", "class-flavoured puns", "punny gems",
+    "knee-slappers of Azeroth", "groaners for the raid", "puns for the party", "punny classics",
+    "one-liners from Azeroth", "puns that hit like a Charge", "groaners worthy of a Warbringer",
+    "puns for the guild hall",
 }
 
 -- Register with Database Manager
 Dadabase.DatabaseManager:RegisterModule("warcraftjokes", {
     name = "Warcraft Jokes",
     defaultContent = defaultJokes,
-    dbVersion = 1,
+    descriptors = descriptors,
+    dbVersion = 2,
     defaultSettings = {
         enabled = false,
         groups = {
@@ -103,10 +143,6 @@ Dadabase.DatabaseManager:RegisterModule("warcraftjokes", {
     }
 })
 
--- Register config tab
-Dadabase.Config:RegisterModuleTab("warcraftjokes", {
-    name = "Warcraft Jokes",
-    buildContent = function(container, moduleId)
-        Dadabase.Config:BuildModuleContent(container, moduleId)
-    end
-})
+-- Register the config tab. The generic content editor is the default, so a module
+-- only names itself here unless it needs a bespoke tab.
+Dadabase.Config:RegisterModuleTab("warcraftjokes", { name = "Warcraft Jokes" })

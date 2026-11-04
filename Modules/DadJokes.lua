@@ -160,7 +160,6 @@ local defaultJokes = {
     "The other day a clown held the door open for me. It was a nice jester.",
     "How does a programmer lose his mind? Bit by bit.",
     "Why do treehouses make good businesses? They typically have good branch managers.",
-    "Why did the non-binary prospector head west? There was gold in them/their hills!",
     "My kids asked me what 'opaque' means. I said that according to the dictionary, it's still unclear.",
     "My spouse asked me why our fridge was full of stir fry this morning. Turns out I was sleep wokking again.",
     "I'm desperately trying to find out who's been pooping on my lawn. It's a real who dung it.",
@@ -174,7 +173,6 @@ local defaultJokes = {
     "Worrying about my insomnia is keeping me up all night.",
     "I'm not bragging or anything, but I made six figures this year. So they named me the year's worst employee at the toy factory.",
     "I somehow managed to make it through high school math while only being able to remember even numbers! What are the odds?!",
-    "What do you call an unimpressed robot? Sighborg",
     "I used to be addicted to elevators. Now I'm taking steps to avoid them.",
     "If towels could tell jokes... They'd have the driest sense of humor.",
     "There are 10 types of people in this world: those who understand binary, and those who don't",
@@ -191,7 +189,6 @@ local defaultJokes = {
     "I hear they've made a new artificially intelligent Oreo. It's one smart cookie.",
     "What do you get when you cross a wall unit with artificial intelligence? Shelf-awareness.",
     "I built my own glasses. But I don't want to make a spectacle of it.",
-    "You might be an engineer if... If you've used coat hangers and duct tape for something other than hanging coats and taping ducts",
     "How do snails fight? They slug it out",
     "Do you understand how crypto currency works? I'm a bitcoinfused",
     "I can always tell when someone is lying just by looking at them. I can tell when they're standing too",
@@ -207,14 +204,12 @@ local defaultJokes = {
     "What did the janitor say when he jumped out of the closet? 'Supplies!'",
     "Have you heard about the chocolate record player? It sounds pretty sweet.",
     "I'm not always what I eat, but sometimes... I yam.",
-    "I've been pressing tomatoes on my stuff for three days now... But I still can't find any of this ketchup gear everyone's been talking about!",
     "I tried calling the tinnitus helpline: I got no answer, just heard ringing.",
     "Why do programmers prefer dark theme? Because light attracts bugs",
     "I told my spouse to embrace their mistakes so they hugged me.",
     "If you think your microwave and your TV spying on you is bad... Your vacuum cleaner has been gathering dirt on you for years",
     "I bought a universal remote today. I was disappointed to find out that it does not, in fact, control the universe. Not even remotely.",
     "The Fibonacci convention is supposed to be pretty special this year. They say it's going to be as big as the last 2 put together.",
-    "People always ask rouges how they can sneak chocolate into movie theatres. Well lets just say, they have a few Twix up their sleeves.",
     "A bad workman always blames his fools... *Tools!! *I meant tools!! Stupid keyboard...",
     "For the last eight years I've been voted the most secretive employee in the office by my coworkers. Can't tell you how much this award means to me.",
     "What emotion does a depressed cantaloupe feel? Meloncholy",
@@ -228,7 +223,6 @@ local defaultJokes = {
     "What do you call a mechanical shovel? Ground-breaking technology!",
     "Old software engineers never die... They just reboot",
     "I have some crockery that has photos of developers drinking gin. They're tech-tonic plates",
-    "What do you call a psychic gnome who escapes from jail? A small medium at large",
     "What do you NEVER buy at a yard sale? Meters",
     "Dark humor is like clean water. Not everyone gets it",
     "I had a debate with a flat earther. He said he'll walk to the edge of the earth to prove me wrong. I'm sure he'll come around",
@@ -245,7 +239,6 @@ local defaultJokes = {
     "Someone broke into the police station and stole all the toilets. Police say they have nothing to go on.",
     "Windows make terrible liars.... You can see right through them",
     "I was going to make a joke about bland food but then I realized it was just tasteless",
-    "A hunter killed 11 rabbits. They were very odd, but they were prime",
     "The doctor said I got the peek-a-boo virus. They sent me straight to ICU",
     "At my son's fourth birthday party I didn't recognize him. I'd never seen him be four.",
     "Never yell into a colander. You'll strain your voice.",
@@ -296,7 +289,6 @@ local defaultJokes = {
     "When my wife caught me standing on the bathroom scales, sucking in my stomach, she laughed, 'That's not going to help!' I replied, 'Sure, it does, it's the only way I can see the numbers.'",
     "A Mexican magician says he will disappear on the count of 3. He says 'uno, dos...' *poof*. He disappeared without a tres.",
     "The worst part about kissing a perfect 10 is how cold the mirror feels on my lips.",
-    "I got hit with a pickaxe. It's just a miner injury.",
     "Why don't Mummies take vacations? They can't unwind.",
     "I hate it when my friend suddenly says 'Are you even listening to me?' I mean, who the hell starts a conversation like that?",
     "I bought my wife a fridge as an anniversary present. I can't wait to see her face light up when she opens it.",
@@ -350,14 +342,12 @@ local defaultJokes = {
     "I knew a guy who was arrested for stealing hay. Unfortunately he couldn't make bale.",
     "There was a Roman emperor who never aged after he turned 19. His name was Constant Teen.",
     "9 out of 10 zoo dentists refuse to treat grizzly bears unless it's been given a STRONG anesthetic, proving true the old adage that... There's safety in numb-bears.",
-    "There once was a gnome king who was only 12 inches tall... He was a terrible king, but an amazing ruler.",
     "Nurse: Doctor, there's a patient that says he's invisible. Doctor: Well, tell him I can't see him right now!",
     "What is the hardest part about sky diving? The ground.",
     "Do you want a brief explanation of what an acorn is? In a nutshell, it's an oak tree.",
     "I made a pencil with two erasers. It was pointless.",
     "What do you get when you cross a snowman with a vampire? Frostbite.",
     "Why do cows wear bells? Because their horns don't work.",
-    "How do you make holy water? You boil the hell out of it.",
     "How do you get two whales in a car? Start in England and drive West.",
     "Did you hear about the guy who invented Lifesavers? They say he made a mint.",
     "Latest Mechagon news: After suffering weak gains at the poles, the National Transistor Party has been trying to energize its base",
@@ -377,7 +367,6 @@ local defaultJokes = {
     "My dog used to chase people on a bike a lot. It got so bad I had to take his bike away.",
     "Leather is great for sneaking around because it's made of hide.",
     "What's red and bad for your teeth? A Brick.",
-    "How do you fix a damaged jack-o-lantern? You use a pumpkin patch.",
     "What did one wall say to the other? I'll meet you at the corner.",
     "Writing with a broken pencil is pointless.",
     "What do you do when your bunny gets wet? You get your hare dryer.",
@@ -471,10 +460,8 @@ local defaultJokes = {
     "Did you hear the one about the guy with the broken hearing aid? Neither did he.",
     "Don't interrupt someone working intently on a puzzle. Chances are, you'll hear some crosswords.",
     "I had a neck brace fitted years ago and I've never looked back since.",
-    "What do you call a monkey in a mine field? A babooooom!",
     "Today, my son asked 'Can I have a book mark?' and I burst into tears. 11 years old and he still doesn't know my name is Brian.",
     "An apple a day keeps the bullies away. If you throw it hard enough.",
-    "I bought a dog from a blacksmith in town. As soon as I got him home he made a bolt for the door",
     "Did you hear about the cow who jumped over the barbed wire fence? It was udder destruction.",
     "How do robots eat guacamole? With computer chips.",
     "Why did the math book look so sad? Because of all of its problems!",
@@ -499,7 +486,6 @@ local defaultJokes = {
     "Why do mathematicians hate the U.S.? Because it's indivisible.",
     "How does the moon cut his hair? Eclipse it.",
     "What do you call a fake noodle? An impasta.",
-    "What do you call a fibbing feral? A lion.",
     "Spring is here! I got so excited I wet my plants.",
     "It's hard to explain puns to kleptomaniacs, because they take everything literally.",
     "In the news a courtroom artist was arrested today, I'm not surprised, he always seemed sketchy.",
@@ -515,7 +501,6 @@ local defaultJokes = {
     "Egyptians claimed to invent the guitar, but they were such lyres.",
     "Why are skeletons so calm? Because nothing gets under their skin.",
     "What do bees do after they are married? They go on a honeymoon.",
-    "Why did the miner get fired from his job? He took it for granite...",
     "Did you hear about the cheese factory that exploded in France? There was nothing left but de Brie.",
     "How come a man driving a train got struck by lightning? He was a good conductor.",
     "You know, people say they pick their nose, but I feel like I was just born with mine.",
@@ -527,7 +512,6 @@ local defaultJokes = {
     "How does a taco say grace? Lettuce pray.",
     "What's the worst thing about ancient history class? The teachers tend to Babylon.",
     "I'm reading a book about anti-gravity. It's impossible to put down!",
-    "Our wedding was so beautiful, even the cake was in tiers.",
     "Why don't skeletons ride roller coasters? They don't have the stomach for it.",
     "Where does Fonzie like to go for lunch? Chick-Fil-Eyyyyyyyy.",
     "Why don't sharks eat clowns?  Because they taste funny.",
@@ -576,7 +560,6 @@ local defaultJokes = {
     "Today a girl said she recognized me from vegetarian club, but I'm sure I've never met herbivore.",
     "I just broke my guitar. It's okay, I won't fret",
     "Why are piggy banks so wise? They're filled with common cents.",
-    "Where do young trees go to learn? Elementree school.",
     "Who is the coolest Doctor in the hospital? The hip Doctor!",
     "What do you call a cow with no legs? Ground beef.",
     "Why can't your nose be 12 inches long? Because then it'd be a foot!",
@@ -591,7 +574,6 @@ local defaultJokes = {
     "The Swiss must've been pretty confident in their chances of victory if they included a corkscrew in their army knife.",
     "I'm tired of following my dreams. I'm just going to ask them where they are going and meet up with them later.",
     "What kind of music do planets listen to? Nep-tunes.",
-    "What do you call a fashionable lawn statue with an excellent sense of rhythmn? A metro-gnome",
     "Ben & Jerry's really need to improve their operation. The only way to get there is down a rocky road.",
     "Why couldn't the lifeguard save the hippie? He was too far out, man.",
     "What did the dog say to the two trees? Bark bark.",
@@ -642,7 +624,6 @@ local defaultJokes = {
     "A beekeeper was indicted after he confessed to years of stealing at work. They charged him with emBEEzlement",
     "I used to work in a shoe recycling shop. It was sole destroying.",
     "My boss told me to attach two pieces of wood together... I totally nailed it!",
-    "What's a feral's favorite drink? Mice water",
     "What kind of shoes do ninjas wear? Sneakers!",
     "How do you find Will Smith in the snow?  Look for fresh prints.",
     "I went to the store to pick up eight cans of sprite... when I got home I realized I'd only picked seven up",
@@ -654,7 +635,6 @@ local defaultJokes = {
     "Did you hear about the new restaurant on the moon? The food is great, but there's just no atmosphere.",
     "Astronomers got tired watching the moon go around the earth for 24 hours. They decided to call it a day.",
     "Why do pirates not know the alphabet? They always get stuck at 'C'.",
-    "How do you get an engineer to do something you want them to do? Tell them it's impossible",
     "What did the ocean say to the beach? Thanks for all the sediment.",
     "What do you get from a pampered cow? Spoiled milk.",
     "Can February March? No, but April May!",
@@ -666,7 +646,6 @@ local defaultJokes = {
     "I couldn't get a reservation at the library. They were completely booked.",
     "I gave all my dead batteries away today, free of charge.",
     "I was in an 80's band called the prevention. We were better than the cure.",
-    "I once entered the rogues' world kleptomaniac championships. I took gold, silver, and bronze.",
     "I used to have a job at a calendar factory but I got the sack because I took a couple of days off.",
     "What do a tick and the Eiffel Tower have in common? They're both Paris sites.",
     "I went to the doctor today and he told me I had type A blood but it was a type O.",
@@ -766,7 +745,6 @@ local defaultJokes = {
     "If at first you don't succeed, sky diving is not for you!",
     "My friend said to me: 'What rhymes with orange' I said: 'no it doesn't'",
     "What kind of car does an egg drive? A yolkswagen.",
-    "Did you hear about the guy who put a feral on a hot air balloon? It caused an uproar.",
     "Two fish are in a tank, one turns to the other and says, 'how do you drive this thing?'",
     "It's difficult to say what my wife does, she sells sea shells by the sea shore.",
     "What did the Red light say to the Green light? Don't look at me I'm changing!",
@@ -780,7 +758,6 @@ local defaultJokes = {
     "What is bread's favorite number?  Leaven.",
     "The best time on a clock is 6:30--hands down.",
     "What kind of dog lives in a particle accelerator? A Fermilabrador Retriever.",
-    "What do you call a dwarf signaling hello? A microwave",
     "Why couldn't the kid see the pirate movie? Because it was rated arrr!",
     "Why did the cookie cry? It was feeling crumby.",
     "What do you call a fat psychic? A four-chin teller.",
@@ -922,17 +899,28 @@ local defaultJokes = {
     "What is a centipedes's favorite Beatle song?  I want to hold your hand, hand, hand, hand...",
     "To be Frank, I'd have to change my name.",
     "You can't run through a camp site. You can only ran, because it's past tents.",
-    "Why was Santa's little helper feeling depressed? Because he has low elf esteem.",
     "Don't buy flowers at a monastery. Because only you can prevent florist friars.",
     "What happens when a strawberry gets run over crossing the street? Traffic jam.",
     "I went on a date last night with a girl from the zoo. It was great. She's a keeper."
+}
+
+-- Words used to describe this database in the start-up message (e.g. "923 bad puns").
+-- They live here because they belong to the content, not to Core.lua: adding a
+-- database should not mean editing a table in another file.
+local descriptors = {
+    "bad puns", "groaners", "dad jokes", "knee-slappers", "eye-rollers", "thigh-slappers",
+    "zingers", "one-liners", "corny jokes", "silly jokes", "cheesy jokes", "rib-ticklers",
+    "side-splitters", "stinkers", "doozies", "howlers", "chucklers", "gut-busters", "cringers",
+    "face-palmers", "absolute bangers", "certified classics", "humdingers", "wisecracks",
+    "quips", "gags", "japes", "real winners", "premium jokes", "crowd-pleasers",
 }
 
 -- Register with Database Manager
 Dadabase.DatabaseManager:RegisterModule("dadjokes", {
     name = "Dad Jokes",
     defaultContent = defaultJokes,
-    dbVersion = 3,
+    descriptors = descriptors,
+    dbVersion = 4,
     defaultSettings = {
         enabled = true,
         groups = {
@@ -942,10 +930,6 @@ Dadabase.DatabaseManager:RegisterModule("dadjokes", {
     }
 })
 
--- Register config tab
-Dadabase.Config:RegisterModuleTab("dadjokes", {
-    name = "Dad Jokes",
-    buildContent = function(container, moduleId)
-        Dadabase.Config:BuildModuleContent(container, moduleId)
-    end
-})
+-- Register the config tab. The generic content editor is the default, so a module
+-- only names itself here unless it needs a bespoke tab.
+Dadabase.Config:RegisterModuleTab("dadjokes", { name = "Dad Jokes" })
