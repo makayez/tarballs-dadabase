@@ -7,6 +7,9 @@ enable-nolib-creation: no
 ignore:
   - Tests
   - CODE_REVIEW.md
+  - CODE_REVIEW-2026-11.md
   - .github
   - .zed
   - .gitignore
+  - .luacheckrc
+  - .luarc.json

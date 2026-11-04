@@ -2,10 +2,21 @@
 ## Title: Tarball's Dadabase
 ## Notes: Dispenses dad jokes upon group wipes
 ## Author: Tarball-Whisperwind [A]
-## Version: 0.6.1-beta.2
-## X-Curse-Project-ID: 1445988
+## Version: 0.6.3-alpha.1
 ## SavedVariables: TarballsDadabaseDB
 ## IconTexture: Interface\AddOns\TarballsDadabase\icon
+
+## Where the addon came from. Addon managers (WowUp, Ajour, CurseForge client) read
+## these to find the project and compare versions; the client's own "Out of Date" flag
+## comes from ## Interface, not from these. Both spellings of the Curse/Wago project id
+## are listed because managers differ on the hyphens, and one misspelled key means no
+## update detection at all.
+## X-Curse-Project-ID: 1445988
+## X-CurseProjectID: 1445988
+## X-GitHub-Repo: makayez/tarballs-dadabase
+## X-Website: https://www.curseforge.com/wow/addons/1445988
+## X-Category: Misc
+## X-License: MIT
 
 Database.lua
 Migrations.lua

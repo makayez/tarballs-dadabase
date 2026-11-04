@@ -18,3 +18,23 @@ jobs:
       - name: Run the stub-client harness
         # lua5.1 matches the client's Lua, so 5.1-only breakage cannot hide behind a newer interpreter.
         run: lua5.1 Tests/wow_stub.lua
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install luacheck
+        run: |
+          sudo apt-get update
+          if ! sudo apt-get install -y luacheck; then
+            sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks
+            sudo luarocks install luacheck
+          fi
+          luacheck --version
+
+      - name: Lint
+        # A typo'd client API name is a nil index at runtime, not an error at load: this is the
+        # only check that catches it before a player's stack overflow traceback.
+        run: luacheck .

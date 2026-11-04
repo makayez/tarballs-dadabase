@@ -1,0 +1,165 @@
+name: Package preview
+
+# Runs the same packager invocation a real release uses, but with `-d` (skip uploading),
+# and then inspects the zip it produced. The point is to find TOC / .pkgmeta / file-name
+# problems before a release is published: packager otherwise only ever runs on a published
+# GitHub release, so a doubled extension or a dev folder leaking into the package is only
+# discovered by users. Nothing here can reach CurseForge or GitHub Releases — no credentials
+# are passed, and `-d` skips uploads outright.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or tag to package
+        required: false
+        default: main
+
+jobs:
+  repo-checks:
+    name: TOC, changelog and file list agree
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Check the TOC against the repo
+        run: |
+          set -euo pipefail
+          toc="$(ls *.toc)"
+          version="$(sed -n 's/^## Version: *//p' "$toc" | tr -d '\r')"
+          if [ -z "$version" ]; then echo "::error::$toc has no ## Version"; exit 1; fi
+          echo "Packaging version: $version"
+
+          # The TOC is CRLF (editors on Windows write it that way, and the client reads it
+          # happily) so every line pulled out of it gets its \r stripped first.
+          tr -d '\r' < "$toc" > /tmp/toc.txt
+          if ! grep -Eq '^## Interface: *[0-9]+( *, *[0-9]+)*$' /tmp/toc.txt; then
+            echo "::error::$toc has a missing or non-numeric ## Interface"; exit 1
+          fi
+          for field in Title Notes Author SavedVariables; do
+            grep -Eq "^## $field: *[^ ]" /tmp/toc.txt || { echo "::error::$toc is missing ## $field"; exit 1; }
+          done
+          if ! grep -Eq '^## X-(CurseProjectID|Curse-Project-ID): *[0-9]+' /tmp/toc.txt; then
+            echo "::error::$toc has no CurseForge project id; addon managers cannot see updates"
+            exit 1
+          fi
+
+          # The version has to be written down somewhere a human will read.
+          if ! grep -q "\[$version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $version"; exit 1
+          fi
+
+          # The client silently skips a file it cannot find, which looks like a feature
+          # that stopped working rather than a broken TOC.
+          grep -v '^##' /tmp/toc.txt | grep -v '^[[:space:]]*$' | tr '\\' '/' > /tmp/toc-files.txt
+          while read -r file; do
+            if [ ! -f "$file" ]; then echo "::error::$toc lists a file that does not exist: $file"; exit 1; fi
+          done < /tmp/toc-files.txt
+
+          # The other direction: a Lua file nobody loads is dead code that still gets edited.
+          while read -r lua; do
+            base="$(basename "$lua")"
+            if ! grep -qxF "$lua" /tmp/toc-files.txt; then
+              echo "::error::$lua is not loaded by $toc (add it to the TOC or delete it)"
+              exit 1
+            fi
+          done < <(git ls-files '*.lua' | grep -v '^Tests/' | tr '\\' '/')
+
+      - name: Check the release file-name template
+        run: |
+          set -euo pipefail
+          args="$(sed -n 's/.*args: *//p' .github/workflows/release.yml | tr -d '\r')"
+          # "{package-name}-{project-version}.zip" produced "…-1.0.zip.zip" once before:
+          # packager appends the extension itself.
+          case "$args" in
+            *.zip*) echo "::error::release.yml -n template must not end in .zip: $args"; exit 1 ;;
+          esac
+          case "$args" in
+            *-n\ *\{*) ;;
+            *) echo "::error::release.yml is not passing an -n template: $args"; exit 1 ;;
+          esac
+
+  package:
+    name: Build the zip without uploading
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - name: Package (no uploads)
+        uses: BigWigsMods/packager@v2
+        with:
+          # Same -g / -n as the release workflow. -d is the only difference.
+          args: -g retail -d -n "{package-name}-{project-version}"
+
+      - name: Inspect the package
+        run: |
+          set -euo pipefail
+          toc="$(ls *.toc)"
+          version="$(sed -n 's/^## Version: *//p' "$toc" | tr -d '\r')"
+          pkg="$(sed -n 's/^package-as: *//p' .pkgmeta | tr -d '\r')"
+          expected="$pkg-$version.zip"
+
+          shopt -s nullglob
+          zips=(.release/*.zip)
+          if [ "${#zips[@]}" -ne 1 ]; then
+            echo "::error::expected exactly 1 zip in .release, found ${#zips[@]}: ${zips[*]:-none}"
+            exit 1
+          fi
+          zip="${zips[0]}"
+          name="$(basename "$zip")"
+          echo "Built $zip ($(du -h "$zip" | cut -f1))"
+
+          if [ "$name" != "$expected" ]; then
+            echo "::error::package is named '$name', expected '$expected'"
+            exit 1
+          fi
+
+          # Must unpack to one folder named after the addon, or the client puts the addon
+          # in the wrong place and it never shows up in the addon list.
+          mapfile -t tops < <(unzip -Z1 "$zip" | cut -d/ -f1 | sort -u)
+          if [ "${#tops[@]}" -ne 1 ] || [ "${tops[0]}" != "$pkg" ]; then
+            echo "::error::zip top-level entries are '${tops[*]}', expected only '$pkg'"
+            exit 1
+          fi
+
+          listing="$(unzip -Z1 "$zip")"
+
+          # Dev-only files in a shipped package: .pkgmeta's ignore list is the only thing
+          # keeping the harness and review notes out of users' AddOns folders.
+          for bad in "$pkg/Tests" "$pkg/.github" "$pkg/.zed" CODE_REVIEW; do
+            if grep -q "$bad" <<<"$listing"; then
+              echo "::error::$bad is inside the package; add it to the ignore list in .pkgmeta"
+              exit 1
+            fi
+          done
+
+          # Everything the TOC loads has to actually be in there.
+          tr -d '\r' < "$toc" | grep -v '^##' | grep -v '^[[:space:]]*$' | tr '\\' '/' > /tmp/toc-files.txt
+          while read -r file; do
+            if ! grep -qxF "$pkg/$file" <<<"$listing"; then
+              echo "::error::$file is loaded by the TOC but missing from the package"
+              exit 1
+            fi
+          done < /tmp/toc-files.txt
+
+          # The packaged TOC is what addon managers compare against, so its version must
+          # be the one this tag says it is.
+          packaged_version="$(unzip -p "$zip" "$pkg/$toc" | sed -n 's/^## Version: *//p' | tr -d '\r')"
+          if [ "$packaged_version" != "$version" ]; then
+            echo "::error::packaged TOC says '$packaged_version', source TOC says '$version'"
+            exit 1
+          fi
+
+      - name: Upload the zip for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-preview
+          path: .release/*.zip
+          if-no-files-found: error

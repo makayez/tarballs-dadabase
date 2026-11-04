@@ -1,0 +1,37 @@
+{
+  "runtime": {
+    "version": "Lua 5.1"
+  },
+  "workspace": {
+    "checkThirdParty": false
+  },
+  "diagnostics": {
+    "globals": [
+      "Dadabase",
+      "TarballsDadabaseDB",
+      "SLASH_TARBALLSDADABASE1",
+      "C_AddOns",
+      "C_Timer",
+      "CreateFrame",
+      "GameTooltip",
+      "GetAddOnMetadata",
+      "GetTime",
+      "IsInGroup",
+      "IsInGuild",
+      "IsInInstance",
+      "IsInRaid",
+      "LE_PARTY_CATEGORY_INSTANCE",
+      "PlaySound",
+      "SOUNDKIT",
+      "SendChatMessage",
+      "Settings",
+      "SlashCmdList",
+      "UIParent",
+      "UIDropDownMenu_AddButton",
+      "UIDropDownMenu_CreateInfo",
+      "UIDropDownMenu_Initialize",
+      "UIDropDownMenu_SetText",
+      "UIDropDownMenu_SetWidth"
+    ]
+  }
+}

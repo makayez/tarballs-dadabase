@@ -84,6 +84,9 @@ coverage/
 .coverage.*
 htmlcov/
 
+# Local agent / tool scratch
+paseo.json
+
 # Build artifacts
 *.o
 *.a
