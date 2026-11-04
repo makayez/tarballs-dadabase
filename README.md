@@ -19,7 +19,7 @@ World of Warcraft addon that automatically shares content (dad jokes, Warcraft j
   - Custom prefix support (up to 50 characters)
   - Automatic grammar handling (a/an)
 - **Sound Effects:**
-  - 15 short, punchy sound effects
+  - Short, punchy sound effects (the list only offers sounds your client actually has)
   - Optional audio notification when content triggers
 - **Statistics Tracking:**
   - Track how many times each module has been used
@@ -52,6 +52,7 @@ World of Warcraft addon that automatically shares content (dad jokes, Warcraft j
 
 ```
 /dadabase                    - Open configuration panel
+/dadabase help               - List all commands
 /dadabase version            - Display addon version
 /dadabase on                 - Enable all modules
 /dadabase off                - Disable all modules
@@ -133,8 +134,8 @@ The addon uses a change-tracking system to manage content efficiently. Default c
 - SavedVariables stays small regardless of content size
 
 **Default Content:**
-- Dad Jokes: 923 classic dad jokes and puns (enabled by default for wipes in raids/parties)
-- Warcraft Jokes: 84 Azeroth-specific jokes (disabled by default)
+- Dad Jokes: 899 classic dad jokes and puns (enabled by default for wipes in raids/parties)
+- Warcraft Jokes: 108 Azeroth-specific jokes (disabled by default)
 - Demotivational: 68 demotivational sayings (disabled by default)
 - Guild Quotes: Empty - populate with your guild's memorable quotes (disabled by default)
 
@@ -218,15 +219,32 @@ New content types can be easily added by creating a new module file.
 `Tests/wow_stub.lua` is a stub WoW client: it loads the addon in TOC order, dispatches
 `ADDON_LOADED`, drives the slash commands and a simulated wipe, builds the config panel, and
 asserts behaviour that has regressed before (load health, wipe triggering, cooldown suppression,
-duplicate collapsing, status ordering, panel tab count, Save/Reset gating).
+duplicate collapsing, status ordering, panel tab count, Save/Reset gating, content moves carrying
+user deletions, UTF-8 byte truncation, the prefix a module reserves vs. its longest line).
 
 ```
-lua Tests/wow_stub.lua        # exit 0 = all checks passed
+lua Tests/wow_stub.lua        # exit 0 = all checks passed (57 checks)
 ```
 
 It needs Lua 5.1 or newer and does not touch the game. It is excluded from release packages by
 `.pkgmeta`.
 
+CI runs it on Lua 5.1 — the client's own interpreter — and runs `luacheck` against `.luacheckrc`
+to catch typo'd global names, which Lua otherwise turns into a silent nil index at whoever happens
+to open the panel.
+
+## Packaging
+
+`package-preview.yml` can be run by hand from the Actions tab. It runs the same packager call a
+release uses, with uploading disabled (`-d`), and then fails if the zip's file name, top-level
+folder, TOC file coverage, packaged `## Version`, or `.pkgmeta` ignore list don't match the repo —
+the class of mistake that otherwise shows up as a half-installed addon or a user asking why the
+addon manager shows nothing. Nothing in it can publish anything: it is given no credentials.
+
+Run it against the release tag once there is one: packager takes the version for the zip name from
+a tag on the commit when it has one, and the file-name check expects the TOC's version. The two
+agree on a tagged release; a mismatch on an untagged branch is usually just that.
+
 ## Version
 
-Current version: 0.6.1-beta.2
+Current version: 0.6.3-alpha.1

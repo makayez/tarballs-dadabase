@@ -1,12 +1,93 @@
 # Changelog
 All notable changes to Tarball's Dadabase will be documented in this file.
 
-## [Unreleased]
+## [0.6.3-alpha.1] - 2026-11-04
+
+Alpha for testing: a Lua cleanup pass plus the relocation of 24 WoW-flavoured puns into the
+Warcraft Jokes database. Full review: `CODE_REVIEW-2026-11.md`.
 
 ### Added
 - Compatibility with WoW 12.1.7 (interface 120107), staged ahead of the patch
+- `/dadabase help` lists the commands; an unknown sub-command now says so before printing the list
+- Per-module `descriptors` in each module file: the nouns used in the start-up message
+  ("bad puns", "goblin-engineered puns") now travel with the database they describe
+- `DatabaseManager:SetAllModulesEnabled()` and `:GetRandomDescriptor()`
+- The content editor is its own builder (`Config.lua:BuildContentEditor`) and the About tab its
+  own (`Config.lua:BuildAboutTab`); `BuildModuleContent` is now layout only
+- Sound options are built from `SOUNDKIT` at load; a sound the client does not have is no longer
+  offered as a row that cannot play (closes review item I-9)
+- **24 WoW-adjacent jokes moved from Dad Jokes to Warcraft Jokes** (gnomes, dwarves, low elf,
+  ferals, rogues, hunters, miners, engineers, gearing, holy water). Dad Jokes 923 → 899,
+  Warcraft Jokes 84 → 108; combined content is unchanged. **A user who had deleted one of these
+  lines keeps it deleted in its new home** — the move carries deletions and prunes the source
+- Addon-manager metadata in the TOC: `X-CurseProjectID` (the unhyphenated spelling WowUp/Ajour
+  look for, alongside the existing `X-Curse-Project-ID`), `X-GitHub-Repo`, `X-Website`,
+  `X-Category`, `X-License`. The client's own "Out of Date" flag comes from `## Interface`;
+  these are what let WowUp and friends offer an update at all
+- `Dadabase.MAX_CUSTOM_PREFIX_LENGTH` replaces two copies of the number 50 (the settings EditBox
+  cap and the byte cap in `SetCustomPrefix`), which were free to drift apart
+- **`package-preview.yml`**: a manually-triggered workflow that runs the same packager invocation
+  a release uses but with `-d` (skip uploading), then checks the zip — name, single top-level
+  folder, every TOC file present, packaged `## Version`, and no `Tests/` / review notes / dotfiles
+  inside. Plus TOC ↔ CHANGELOG ↔ file-list agreement, and a guard that the release `-n` template
+  can't reproduce the old `…-1.0.zip.zip` file name. No credentials are passed to this workflow
+- `luacheck` runs in CI against a `.luacheckrc` pinned to the Lua 5.1 standard; `.luarc.json` gives
+  the same globals to the editor's Lua language server
+- Harness checks: 18 → 57. New coverage for the TOC/runtime version link, per-module descriptors,
+  `groups` table non-aliasing, a wipe reported as `false`, the whole Save path (sanitize / dedupe /
+  over-length skip while the module is disabled), slash-command parsing, clamping and help,
+  the 0.6.3 joke move (deletions carried, source pruned, re-running is a no-op), UTF-8 byte
+  truncation at 1/2/3/4-byte character boundaries, the prefix reservation vs. the longest shipped
+  line and a max-length custom prefix, each module's longest line through the real send path,
+  and the encounter flag being cleared by `PLAYER_LEAVING_WORLD`
+
+### Changed
+- **`Dadabase.VERSION` is read from the TOC's `## Version`** instead of a second hardcoded string,
+  so the running version, the packaged file name and what CurseForge/WowUp compare can no longer
+  drift apart
+- Events dispatch through a handler table (`handlers.EVENT_NAME`) instead of an `if/elseif` chain;
+  registration is derived from the table, so an event cannot be handled without being registered
+- Slash commands live in one registry and the help text is generated from it, replacing nine
+  `elseif` branches and a second hand-maintained list of `print` lines
+- Global setting defaults are a table + loop instead of six `if X == nil` blocks
+- Each module's tab registration is one line (`buildContent` defaults to the generic editor);
+  the four identical boilerplate closures are gone
+- `DatabaseManager`'s five settings setters now go through one `GetModuleSettings`/`writeSetting`
+  path instead of each repeating the same SavedVariables guard
+- `Config.lua`: one control list and one pass in `RefreshControls` (the same three checkboxes were
+  being enabled, greyed and tooltip-wired twice per refresh); `CreateTabButton` appends the button
+  it positions; the sound-name lookup exists once (`SoundNameFor`)
+- Module tabs: `/dadabase on|off` iterate modules in registration order
+
+### Fixed
+- **Content moves could not happen twice.** `Migrations.contentMoves` was keyed `from->to`, and
+  every existing profile already recorded `dadjokes->warcraftjokes` for the 0.6.0 split — so any
+  later move between the same pair was skipped silently and users would have found lines they had
+  deleted reappearing. Entries can now carry their own `key` (this batch uses
+  `dadjokes->warcraftjokes@0.6.3`) and an explicit `items` list (closes review item O-5)
+- **Wipe detection accepted only `success == 0`.** If a client reports the failure as `false`, the
+  addon silently stopped triggering on wipes — no error, no clue. Now `0` *or* `false` counts as a
+  wipe, with a harness check that drives `false`
+- **Latent table aliasing:** a module's saved `groups` table *was* the module file's own
+  `defaultSettings.groups`, so toggling a raid/party checkbox mutated the shipped defaults for the
+  rest of the session. Defaults are now copied into SavedVariables
+- `math.randomseed(time())` removed: the client seeds the Lua RNG and every addon in the session
+  shares that one stream, so re-seeding from a 1-second clock at load time makes two players who
+  `/reload` in the same second draw the *same* joke order
+- Login no longer walks every module's content to build debug lines when debug is off (arguments
+  are evaluated before `DebugPrint` can ignore them)
+- Editor save path: `SanitizeText` (6 `gsub` passes per line) now runs only on lines that contain
+  `|`, i.e. only where there is something to strip — ~6 pattern passes instead of ~5,600 when
+  saving the 923-line Dad Jokes list
+- `OnTextChanged` (the only per-keystroke handler in the addon) no longer calls `Enable`/`Disable`
+  on every keystroke; button state changes only on a clean↔dirty transition
 
 ### Removed
+- Dead code: the unused `container.LoadContent` export, `if not self.modules` guards on a field
+  that is never nil, duplicated SavedVariables nil-checks, and `controlsWithTooltips` (an exact
+  copy of `moduleControls`)
+- Hardcoded numeric `SOUNDKIT` fallback ids (`888`, `8960`, `73743`, …) that silently pointed at
+  the wrong sound when a client key was missing
 - Support for WoW 12.0.x and 12.1.0: interface entries `120100` (12.1.0), `120007` (12.0.7) and
   `120005` (12.0.5) dropped from the TOC. The supported list is now **12.1.7** (120107) and
   **12.1.5** (120105) — the incoming patch plus the current live retail build. Players on an older
