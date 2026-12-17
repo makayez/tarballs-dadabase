@@ -676,6 +676,18 @@ check("PLAYER_LEAVING_WORLD keeps the saved profile",
     TarballsDadabaseDB ~= nil and TarballsDadabaseDB.modules ~= nil
         and TarballsDadabaseDB.modules.dadjokes ~= nil)
 
+-- A client without the Settings API (older builds, some private servers) must not error
+-- when ADDON_LOADED registers interface options. RegisterInterfaceOptions guards for
+-- this and becomes a silent no-op; the addon still works via /dadabase and its triggers.
+local registeredBefore = interfaceOptionsRegistered
+local savedSettings = Settings
+Settings = nil
+local okNoSettings, noSettingsErr = pcall(Dadabase.Config.RegisterInterfaceOptions, Dadabase.Config)
+Settings = savedSettings
+check("RegisterInterfaceOptions is a no-op without the Settings API",
+    okNoSettings and interfaceOptionsRegistered == registeredBefore,
+    noSettingsErr)
+
 -- Proxy audit: every key that resolved to the no-op proxy. These should all be
 -- real FrameXML methods; anything else is a field the addon never defined.
 local proxied = {}

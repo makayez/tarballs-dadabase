@@ -19,7 +19,12 @@ jobs:
       - name: Package and release
         uses: BigWigsMods/packager@v2
         with:
-          args: -g retail -n "{package-name}-{project-version}"
+          # No -g: the TOC declares several interface flavors (12xxx retail,
+          # 16xxx Forever) and packager auto-detects them, tagging the single
+          # upload with every game version it finds. Passing -g retail would
+          # filter the upload to retail only, and Forever users would never
+          # see the update.
+          args: -n "{package-name}-{project-version}"
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

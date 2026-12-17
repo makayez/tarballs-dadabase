@@ -977,6 +977,15 @@ end
 -- ============================================================================
 
 function Config:RegisterInterfaceOptions()
+    -- Settings.RegisterCanvasLayoutCategory is a Dragonflight-era API. Clients without it
+    -- (older builds, some private servers) get no Interface Options entry, but the addon
+    -- still works via /dadabase and its wipe triggers. Bail out early instead of erroring:
+    -- ADDON_LOADED calls this on every client, and an unguarded Settings index would break
+    -- the whole addon at load on those clients.
+    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then
+        return
+    end
+
     -- Create a simple settings panel with a button to open the full config
     -- This prevents conflicts between embedded Settings display and standalone dialog
     local settingsPanel = CreateFrame("Frame", "TarballsDadabaseSettingsPanel")

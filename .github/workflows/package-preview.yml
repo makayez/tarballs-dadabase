@@ -95,8 +95,10 @@ jobs:
       - name: Package (no uploads)
         uses: BigWigsMods/packager@v2
         with:
-          # Same -g / -n as the release workflow. -d is the only difference.
-          args: -g retail -d -n "{package-name}-{project-version}"
+          # Same packager call as the release workflow, minus the upload. No -g
+          # either: the TOC declares several flavors and packager auto-detects
+          # them, so this exercises the same multi-flavor path the release uses.
+          args: -d -n "{package-name}-{project-version}"
 
       - name: Inspect the package
         run: |
