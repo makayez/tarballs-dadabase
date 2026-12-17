@@ -424,7 +424,7 @@ local function CreateConfigPanel()
     testSoundBtn:SetPoint("LEFT", soundDropdown, "RIGHT", -15, -2)
     testSoundBtn:SetText("Test")
     testSoundBtn:SetScript("OnClick", function()
-        local success, err = pcall(PlaySound, TarballsDadabaseDB.soundEffect)
+        local success = pcall(PlaySound, TarballsDadabaseDB.soundEffect)
         if not success then
             print("Failed to play sound: Invalid sound ID")
         end

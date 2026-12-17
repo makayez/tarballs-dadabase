@@ -15,13 +15,21 @@ max_line_length = false
 -- readability even when a handler ignores the early arguments.
 unused_args = false
 
--- Written by the addon: every file does `Dadabase = Dadabase or {}`, Core.lua seeds the
--- slash-command table the client indexes by name, and TarballsDadabaseDB is the
--- SavedVariables file itself.
+-- 432 = "shadowing upvalue argument". WoW frame scripts are written `widget:SetScript(
+-- "OnClick", function(self) ... end)`, where the handler's `self` is the firing frame.
+-- Nested inside a method (Config:BuildModuleContent), that `self` shadows the method's
+-- implicit self. It is the established idiom here, not a bug, and 432 is specific to
+-- argument shadowing -- genuine "redefined local" bugs (411/412/413) stay reported.
+ignore = { "432" }
+
+-- Written by the addon: every file does `Dadabase = Dadabase or {}`, Core.lua registers
+-- the slash command by assigning into SlashCmdList (so it is writable, not read-only),
+-- and TarballsDadabaseDB is the SavedVariables file itself.
 globals = {
     "Dadabase",
     "TarballsDadabaseDB",
     "SLASH_TARBALLSDADABASE1",
+    "SlashCmdList",
 }
 
 -- Read from the client.
@@ -41,7 +49,6 @@ read_globals = {
     "SOUNDKIT",
     "SendChatMessage",
     "Settings",
-    "SlashCmdList",
     "UIParent",
     "UIDropDownMenu_AddButton",
     "UIDropDownMenu_CreateInfo",

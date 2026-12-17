@@ -483,7 +483,9 @@ function Manager:GetRandomContent(group, ignoreTriggers)
     -- entry table per enabled module is still allocated per call; at one call per
     -- wipe that is not worth pooling.)
     local matching = matchingScratch
-    table.wipe(matching)
+    -- table.wipe is a Wow client API (clears the table in place, keeping the shared
+    -- scratch table's identity); it is not part of the Lua 5.1 standard library.
+    table.wipe(matching) -- luacheck: ignore 143
     local total = 0
 
     -- Registration order rather than pairs(): the weighted pick is uniform either
