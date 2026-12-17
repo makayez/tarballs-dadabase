@@ -1,7 +1,7 @@
 # Changelog
 All notable changes to Tarball's Dadabase will be documented in this file.
 
-## [0.6.3-alpha.1] - 2026-11-04
+## [0.6.3-beta.1] - 2026-12-17
 
 Alpha for testing: a Lua cleanup pass plus the relocation of 24 WoW-flavoured puns into the
 Warcraft Jokes database. Full review: `CODE_REVIEW-2026-11.md`.

@@ -1,8 +1,8 @@
-## Interface: 120107, 120105
+## Interface: 120200, 120107, 120105, 16001
 ## Title: Tarball's Dadabase
 ## Notes: Dispenses dad jokes upon group wipes
-## Author: Tarball-Whisperwind [A]
-## Version: 0.6.3-alpha.1
+## Author: Tarball-Whisperwind [A] <Civil Disobedience>
+## Version: 0.6.3-beta.1
 ## SavedVariables: TarballsDadabaseDB
 ## IconTexture: Interface\AddOns\TarballsDadabase\icon
 

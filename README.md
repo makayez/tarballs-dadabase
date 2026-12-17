@@ -247,4 +247,4 @@ agree on a tagged release; a mismatch on an untagged branch is usually just that
 
 ## Version
 
-Current version: 0.6.3-alpha.1
+Current version: 0.6.3-beta.1

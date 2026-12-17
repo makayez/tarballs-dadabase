@@ -8,7 +8,7 @@ work — plus an answer to "how do addons know they are out of date?" (§7).
 **Status legend:** `[applied]` done in this pass (harness green: **57 checks, 0 failures**),
 everything else is catalogued with a suggested fix and deliberately **not** applied.
 
-§1–§8 are the original review. **§9 is the follow-up pass** shipped as `0.6.3-alpha.1`: the
+§1–§8 are the original review. **§9 is the follow-up pass** shipped as `0.6.3-beta.1`: the
 WoW-adjacent joke move, TOC provenance metadata, the package-ahead workflow, and lint.
 
 Line numbers are from the post-cleanup tree.
@@ -215,7 +215,7 @@ make the harness assert the two id sets are equal. The harness currently asserts
 `#panel.tabs == 2 + #Config.moduleTabs`, which passes for an empty registry.
 
 **O-5. `Migrations.contentMoves` is keyed by pair, so it can only ever fire once per pair.**
-`[applied in 0.6.3-alpha.1]` Done before the move, as recommended: entries may carry their own
+`[applied in 0.6.3-beta.1]` Done before the move, as recommended: entries may carry their own
 `key`, and the 0.6.3 batch uses `"dadjokes->warcraftjokes@0.6.3"` plus an explicit `items` list
 (the frozen record of what moved). Harness coverage asserts a deletion follows the line, the
 source is pruned, and a second `Run()` changes nothing.
@@ -259,7 +259,7 @@ profile not yet seeded). A shared `local EMPTY = {}` would save an allocation an
 documented read-only contract — is safe. Take it or leave it; the contract is the real risk here,
 not the allocation (prior item C.17 stays open).
 
-**O-14. No lint or type-checking in CI.** `[applied in 0.6.3-alpha.1]` `.luacheckrc` (the global
+**O-14. No lint or type-checking in CI.** `[applied in 0.6.3-beta.1]` `.luacheckrc` (the global
 list extracted from compiled bytecode, not guessed), a `lint` job in `test.yml`, and `.luarc.json`
 for the editor. `Tests/wow_stub.lua` is excluded from lint — see the comment in `.luacheckrc`.
 
@@ -293,7 +293,7 @@ Two cheap additions:
   shared table (`Config.lua` used to reach into `moduleOrder` directly; it no longer does). If
   the accidental-mutation risk ever bites, the Lua answer is a read-only proxy metatable in
   debug builds only — not `readonly` (there is none) and not copies per read.
-- **O-20.** `[partly applied in 0.6.3-alpha.1]` Now covered: `TruncateToBytes` UTF-8 boundaries
+- **O-20.** `[partly applied in 0.6.3-beta.1]` Now covered: `TruncateToBytes` UTF-8 boundaries
   (1/2/3/4-byte sequences at several caps), content moves + migration idempotence, the prefix
   reservation against the longest shipped line and a max-length custom prefix, each module's
   longest line through the real send path, and the encounter flag surviving `PLAYER_LEAVING_WORLD`.
@@ -553,7 +553,7 @@ TOC is not a broken addon (your own release notes make that point: the 12.0.x dr
 
 ---
 
-## 9. Follow-up pass — `0.6.3-alpha.1` (2026-11-04)
+## 9. Follow-up pass — `0.6.3-beta.1` (2026-11-04)
 
 Everything in §8's list items 1–2 plus the content move. Four commits: cleanup, content move,
 tooling, release prep.
